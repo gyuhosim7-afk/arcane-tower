@@ -1,6 +1,6 @@
 // Low-poly art factory: meshes, tower room, particles, telegraphs.
 import * as THREE from '../vendor/three/three.module.js';
-import { makeSpriteObject, ENEMY_SPRITES, BOSS_SPRITES, hoodPal, R } from './pixels.js';
+import { makeSpriteObject, ENEMY_SPRITES, BOSS_SPRITES, DEEP_BOSS_SPRITES, hoodPal, R } from './pixels.js';
 export { faceCamera } from './pixels.js';
 
 export const IS_MOBILE = matchMedia('(pointer:coarse)').matches || innerWidth < 860;
@@ -144,6 +144,23 @@ export function createBossMesh(tier = 0) {
   g.userData = { ...g.userData, halo: glow, glow, light, pixel: true, fly: !!spec.fly };
   return g;
 }
+
+export function createDeepBossMesh(key) {
+  const spec = DEEP_BOSS_SPRITES[key] || DEEP_BOSS_SPRITES.dreadMarshal;
+  const g = makeSpriteObject(spec.rows(), spec.map, spec.h || 4.6, { glow: 0.3 });
+  const color = DEEP_BOSS_COLORS[key] || 0xc94cff;
+  const glow = glowSprite(color, 8); glow.position.y = (spec.h || 4.6) * 0.5; g.add(glow);
+  const light = new THREE.PointLight(color, 13, 20, 2); light.position.y = (spec.h || 4.6) * 0.6; g.add(light);
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.07, 6, 26), basic(color, { transparent: true, opacity: 0.6 }));
+  halo.rotation.x = Math.PI / 2; halo.position.y = (spec.h || 4.6) * 0.75; g.add(halo);
+  g.userData = { ...g.userData, halo, glow, light, pixel: true, fly: !!spec.fly };
+  return g;
+}
+
+export const DEEP_BOSS_COLORS = {
+  dreadMarshal: 0xff7ad9, voidTyrant: 0xc94cff, underdeepGatekeeper: 0xc94cff,
+  underdeepCore: 0xff3a6a, underdeepLord: 0x3ff0e0, underdeepOrigin: 0x3ff0e0,
+};
 
 function _unusedEnemyMesh(type) {
   const g = new THREE.Group();

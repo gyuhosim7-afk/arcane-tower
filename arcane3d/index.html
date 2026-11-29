@@ -28,24 +28,30 @@
     border:2px solid var(--edge);border-radius:6px;
     box-shadow:0 0 0 2px var(--ink), inset 0 0 0 2px var(--ink), 0 8px 24px rgba(0,0,0,.55)}
   /* top-left player status */
-  #pstat{position:absolute;left:10px;top:10px;width:250px;padding:7px 9px 8px;display:flex;gap:8px;align-items:center}
-  .lvl{width:42px;height:42px;flex:0 0 42px;border-radius:50%;display:grid;place-items:center;
-    background:radial-gradient(circle at 50% 36%,#1a2250,#0b1030);
-    border:2px solid #e8c070;box-shadow:0 0 0 2px #6a5230,0 0 0 4px #04050c;
-    font-size:9px;color:#ffe27a;text-align:center;line-height:1;letter-spacing:1px}
-  .lvl b{font-size:18px;display:block;color:#fff;text-shadow:1px 1px 0 #000}
+  #pstat{position:absolute;left:10px;top:10px;width:250px;padding:7px 9px 8px;display:flex;gap:8px;align-items:center;
+    flex-wrap:wrap}
+  #circRow{width:100%;display:flex;align-items:center;gap:6px;margin-top:2px;position:relative;
+    height:12px;background:#060a24;border:1px solid #000;overflow:hidden;padding:0 4px}
+  #circBar{position:absolute;inset:0;transform-origin:left;background:linear-gradient(180deg,#c79bff,#5a35a8);
+    transform:scaleX(0);transition:transform .2s linear}
+  #circRow span{position:relative;font-size:9px;color:#fff;text-shadow:1px 1px 0 #000;letter-spacing:.5px}
+  #circDots{position:relative;margin-left:auto;display:flex;gap:2px}
+  #circDots i{width:4px;height:4px;background:#2a2f5a;border-radius:50%}
+  #circDots i.on{background:#c79bff}
+  .lvl{width:38px;height:38px;flex:0 0 38px;border-radius:50%;display:grid;place-items:center;
+    background:#0b1030;border:2px solid var(--gold);font-weight:400;font-size:10px;color:var(--gold);
+    text-align:center;line-height:1;letter-spacing:1px}
+  .lvl b{font-size:17px;display:block;color:#fff}
   .bars{flex:1;min-width:0}
-  /* 2D 원작과 같은 굵은 막대: 빨강 HP / 파랑 MP, 금색 테두리 */
-  .bar{position:relative;height:15px;border-radius:0;background:#0a0e2a;overflow:hidden;
-    border:1px solid #c9a060;box-shadow:inset 0 0 0 1px #04050c;margin-bottom:3px}
-  .bar>i{position:absolute;inset:0;transform-origin:left;transition:transform .12s linear;
-    box-shadow:inset 0 2px 0 rgba(255,255,255,.28)}
+  .bar{position:relative;height:12px;border-radius:0;background:#060a24;overflow:hidden;
+    border:1px solid #000;margin-bottom:4px}
+  .bar>i{position:absolute;inset:0;transform-origin:left;transition:transform .12s linear}
   .bar>span{position:absolute;inset:0;display:grid;place-items:center;font-size:10px;font-weight:400;
     letter-spacing:.5px;color:#fff;text-shadow:1px 1px 0 #000}
-  .hp>i{background:linear-gradient(180deg,#ff8a7a,#d83a3a 55%,#7a1420)}
-  .mp>i{background:linear-gradient(180deg,#9ac4ff,#3a6ae0 55%,#1a3080)}
-  .xp{height:5px;border-color:#6a5230}
-  .xp>i{background:linear-gradient(90deg,#c8ffc8,#7ee08a);box-shadow:none}
+  .hp>i{background:linear-gradient(180deg,#ff8a8a,#c22d4a)}
+  .mp>i{background:linear-gradient(180deg,#8fd0ff,#2a52c7)}
+  .xp{height:5px}
+  .xp>i{background:linear-gradient(90deg,#ffe27a,#ff9d2e)}
   .name{font-size:10px;color:var(--dim);letter-spacing:1px;margin-bottom:4px;display:flex;justify-content:space-between}
   .name b{color:#fff;font-size:12px;letter-spacing:.5px}
   /* right: floor + minimap */
@@ -62,21 +68,23 @@
   .chip{font-size:10px;padding:2px 7px;background:rgba(6,8,26,.8);border:1px solid #4a5aa8;
     color:#cfd6ff;white-space:nowrap;text-shadow:1px 1px 0 #000}
   .chip b{color:#fff}
+  /* 디버프 표시 (2D DB 칩과 같은 자리) */
+  #dbChips{position:absolute;left:50%;transform:translateX(-50%);bottom:70px;display:none;gap:5px;
+    pointer-events:none;z-index:5}
+  #dbChips.show{display:flex}
+  .dbchip{font-size:10px;padding:2px 7px;background:rgba(6,8,26,.88);border:1px solid currentColor;
+    border-radius:3px;text-shadow:1px 1px 0 #000;white-space:nowrap}
   /* skill bar */
   #skills{position:absolute;left:50%;transform:translateX(-50%);bottom:10px;display:flex;gap:5px;pointer-events:auto}
-  .skill{position:relative;width:46px;height:46px;border:2px solid #c9a060;border-radius:3px;
+  .skill{position:relative;width:46px;height:46px;border:2px solid #8d9be0;border-radius:4px;
     background:linear-gradient(180deg,#18205a,#0c1240);display:grid;place-items:center;cursor:pointer;
     box-shadow:0 0 0 2px #04050c, inset 0 0 0 1px rgba(255,255,255,.08);overflow:hidden}
   .skill:active{transform:translateY(1px)}
   .skill svg{width:24px;height:24px;filter:drop-shadow(1px 1px 0 #000)}
-  .skill .k{position:absolute;top:0;left:0;min-width:14px;height:14px;padding:0 2px;font-size:9px;
-    display:grid;place-items:center;color:#1a1206;background:#e8c070;border-bottom-right-radius:3px}
-  .skill .c{position:absolute;bottom:1px;right:3px;font-size:10px;color:#9ac4ff}
+  .skill .k{position:absolute;top:1px;left:4px;font-size:9px;color:#c9d2ff}
+  .skill .c{position:absolute;bottom:1px;right:4px;font-size:9px;color:#fff}
   .skill .cd{position:absolute;inset:0;background:rgba(2,3,12,.72);transform-origin:bottom;pointer-events:none}
   .skill.off{filter:grayscale(.85) brightness(.6)}
-  .skill.locked{filter:grayscale(1) brightness(.4)}
-  .skill.locked .k{background:#5a5f7a;color:#1a1206}
-  .skill.locked .c{color:#ff9d8a}
   .skill.pass{width:40px}
   .skill.job{border-color:#ffd84a;background:linear-gradient(180deg,#3a2450,#1a0c30)}
   /* town interaction hint */
@@ -95,6 +103,19 @@
   #boss .bar>i{background:linear-gradient(180deg,#ff6a5e,#8c1233)}
   #boss .cast{height:4px;margin-top:3px;background:#0b1030;border:1px solid #000}
   #boss .cast>i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ff5a4a,#ffd36e)}
+  /* 1대1 결투 HUD */
+  #duelHud{position:absolute;left:50%;top:10px;transform:translateX(-50%);width:min(380px,80vw);
+    display:none;padding:6px 9px 7px}
+  #duelHud.show{display:block}
+  #duelHud .dh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px}
+  #duelHud .dh b{color:#ffd9d0;font-size:12px;letter-spacing:1px}
+  #duelHud .dh span{color:var(--gold);font-size:12px}
+  #duelHud .drow{display:flex;align-items:center;gap:5px;margin-top:3px}
+  #duelHud .dl{width:26px;font-size:9px;color:#a3acdc}
+  #duelHud .dbar{flex:1;height:10px;background:#060a24;border:1px solid #000;position:relative;overflow:hidden}
+  #duelHud .dbar>i{position:absolute;inset:0;transform-origin:left;transition:transform .12s linear}
+  #duelHud .dbar.me>i{background:linear-gradient(180deg,#8fd0ff,#2a52c7)}
+  #duelHud .dbar.op>i{background:linear-gradient(180deg,#ff6a5e,#8c1233)}
   /* toasts + floating text */
   #toasts{position:absolute;left:10px;top:96px;display:flex;flex-direction:column;gap:4px;font-size:11px;
     align-items:flex-start;max-width:44%}
@@ -106,10 +127,10 @@
     transform:translate(-50%,-50%);animation:ft 1s ease-out forwards;white-space:nowrap}
   @keyframes ft{0%{opacity:1;margin-top:0}100%{opacity:0;margin-top:-44px}}
   /* right buttons */
-  #sys{position:absolute;right:10px;top:132px;display:flex;flex-direction:column;gap:4px;align-items:flex-end;pointer-events:auto}
-  .ib{min-width:52px;height:26px;padding:0 9px;border:2px solid #8d9be0;border-radius:4px;background:#18205a;
-    color:#e6e9ff;display:grid;place-items:center;cursor:pointer;font-size:12px;position:relative;
-    font-family:var(--font);box-shadow:0 0 0 2px #04050c;white-space:nowrap}
+  #sys{position:absolute;right:10px;top:132px;display:flex;flex-direction:column;gap:5px;pointer-events:auto}
+  .ib{width:38px;height:34px;border:2px solid #8d9be0;border-radius:4px;background:#18205a;
+    color:#e6e9ff;display:grid;place-items:center;cursor:pointer;font-size:13px;position:relative;
+    font-family:var(--font);box-shadow:0 0 0 2px #04050c}
   .ib:hover{color:var(--gold);border-color:#fff}
   .ib.on{color:#1a1206;background:linear-gradient(180deg,#e8b84a,#b8862a);border-color:#ffe27a}
   .ib .dot{position:absolute;right:3px;top:3px;width:6px;height:6px;background:#ffd36e;display:none}
@@ -117,6 +138,9 @@
   #bView{font-size:10px;letter-spacing:.5px}
   /* boss warning overlay */
   #danger{position:absolute;inset:0;pointer-events:none;transition:box-shadow .2s}
+  /* 실명 — 가운데만 뚫린 시야 (2D와 같은 연출) */
+  #blindFx{position:absolute;inset:0;pointer-events:none;display:none;z-index:4;
+    background:radial-gradient(circle at 50% 52%,transparent 88px,rgba(0,0,0,.98) 150px)}
   /* windows / modals */
   .win{background:linear-gradient(var(--w1),var(--w2));border:2px solid var(--edge);border-radius:6px;
     box-shadow:0 0 0 2px var(--ink),inset 0 0 0 2px var(--ink),0 24px 60px rgba(0,0,0,.65);
@@ -151,6 +175,7 @@
   .it .tx b{display:block;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .it .tx span{color:var(--dim);font-size:9px}
   .rar0{color:#c9c9d6}.rar1{color:#7ee787}.rar2{color:#6fb6ff}.rar3{color:#c79bff}.rar4{color:#ffc861}
+  .rar5{color:#ff4a6a;text-shadow:0 0 6px rgba(255,74,106,.6)}
   .sec{font-size:10px;letter-spacing:2px;color:#c8b48a;margin:9px 0 5px;border-bottom:1px solid #4a3a28;padding-bottom:3px}
   .statline{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;text-align:center;font-size:9px;color:var(--dim)}
   .statline b{display:block;color:#fff;font-size:14px;margin-top:1px}
@@ -178,6 +203,29 @@
   .big:hover{filter:brightness(1.15)}
   .keys{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;text-align:left;font-size:9.5px;color:#a8afd8;
     margin-top:11px;border-top:1px solid rgba(160,175,255,.25);padding-top:9px}
+  /* 계정 패널 — 2D와 같은 톤 */
+  .auIntro{font-size:10.5px;line-height:1.7;color:#b9c0ea;margin:0 0 9px}
+  #authPanel,
+  #charPanel,
+  #pickPanel{display:flex;flex-direction:column;gap:6px}
+  #authPanel[hidden],
+  #charPanel[hidden],
+  #pickPanel[hidden]{display:none}
+  .auRow input{width:100%;font:inherit;font-size:12px;background:#0c0a18;color:#fff;
+    border:2px solid #6a5aa0;padding:8px 9px;border-radius:4px;box-shadow:0 0 0 2px var(--ink);
+    pointer-events:auto;outline:none}
+  .auRow input:focus{border-color:var(--gold)}
+  .auBtns{display:flex;gap:6px}
+  .auBtns .big{flex:1}
+  .big.alt{background:linear-gradient(180deg,#2a3560,#131a35);border-color:#8d9be0;color:#dfe6ff}
+  #auMsg,#charMsg,#pickMsg{margin:0;min-height:14px;font-size:10px;color:#ffb0b0}
+  #auMsg.ok,#charMsg.ok,#pickMsg.ok{color:#9affc4}
+  .pickHead{margin:2px 0 0;font-size:13px;color:var(--gold);letter-spacing:1px}
+  #pickGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  .pk{padding:7px 4px;border-radius:4px;border:2px solid #6a5aa0;background:#141a3e;color:#dfe6ff;
+    font-family:var(--font);font-size:10px;cursor:pointer;box-shadow:0 0 0 2px var(--ink);line-height:1.4}
+  .pk:hover{border-color:var(--gold);filter:brightness(1.2)}
+  .pk b{display:block;font-size:11px;margin:2px 0}
   .keys kbd{display:inline-block;min-width:16px;text-align:center;background:#0b1030;border:1px solid #463672;
     border-radius:3px;padding:0 4px;font-size:9px;color:#ddd2ff;font-family:var(--font)}
   /* mobile controls */
@@ -226,10 +274,11 @@
     #boss{top:auto;bottom:222px;width:72vw}
     #boss .bn{font-size:9px}#boss .bn b{font-size:10px}
     #boss .bar{height:10px}
-    #sys{flex-direction:row;right:auto;left:6px;top:88px;gap:4px}
-    .ib{width:36px;height:32px;font-size:12px}
-    #bView{font-size:9px}
-    #toasts{top:128px;max-width:70vw;font-size:10px}
+    #sys{flex-direction:row;flex-wrap:wrap;right:auto;left:6px;top:100px;gap:4px;max-width:calc(100% - 122px)}
+    .ib{width:38px;height:34px;font-size:13px;white-space:nowrap;padding:0 2px}
+    #bView{font-size:9px;letter-spacing:0}
+    #toasts{top:184px;max-width:78vw;font-size:10px}
+    #hint{font-size:10px;bottom:206px;max-width:92vw;white-space:normal;text-align:center;line-height:1.4}
     .toast{white-space:normal;line-height:1.4}
     .title{padding:14px 12px}
     .title h1{font-size:24px;letter-spacing:1px}
@@ -264,6 +313,11 @@
       <div class="bar mp"><i id="hMp"></i><span id="hMpTxt">60/60</span></div>
       <div class="bar xp"><i id="hXp"></i></div>
     </div>
+    <div id="circRow">
+      <i id="circBar"></i>
+      <span id="circTxt">1서클</span>
+      <div id="circDots"></div>
+    </div>
   </div>
 
   <div id="mapbox" class="panel">
@@ -274,11 +328,13 @@
 
   <div id="sys">
     <button class="ib" id="bView" title="시점 전환 (V)">1인칭</button>
-    <button class="ib" id="bInv" title="가방 (Tab)">가방</button>
-    <button class="ib" id="bStat" title="능력치 (C)">능력</button>
-    <button class="ib" id="bSound" title="소리 (M)">소리</button>
-    <button class="ib" id="bAuto" title="자동 조준 (T)">자동</button>
-    <button class="ib" id="bPause" title="메뉴 (Esc)">메뉴</button>
+    <button class="ib" id="bInv" title="가방 (Tab)">🎒</button>
+    <button class="ib" id="bStat" title="능력치 (C)">📈</button>
+    <button class="ib" id="bSound" title="소리 (M)">🔊</button>
+    <button class="ib" id="bAuto" title="자동 조준 (T)">🎯</button>
+    <button class="ib" id="bPause" title="일시정지 (Esc)">⏸</button>
+    <button class="ib" id="bChat" title="채팅 (Enter)">💬</button>
+    <button class="ib" id="bSocial" title="마을 사람들 (P)">👥</button>
   </div>
 
   <div id="chips">
@@ -287,11 +343,18 @@
     <div class="chip">장비 <b id="cGear">0/3</b></div>
     <div class="chip">시간 <b id="cTime">00:00</b></div>
   </div>
+  <div id="dbChips"></div>
 
   <div id="boss" class="panel">
     <div class="bn"><b id="bossName">보스</b><span id="bossHpTxt">0 / 0</span></div>
     <div class="bar"><i id="bossHp"></i></div>
     <div class="cast"><i id="bossCast"></i></div>
+  </div>
+
+  <div id="duelHud" class="panel">
+    <div class="dh"><b id="dOpName">도전자</b><span id="dClock">90초</span></div>
+    <div class="drow"><span class="dl">나</span><div class="dbar me"><i id="dMeBar"></i></div></div>
+    <div class="drow"><span class="dl">상대</span><div class="dbar op"><i id="dOpBar"></i></div></div>
   </div>
 
   <div id="hint"></div>
@@ -316,6 +379,7 @@
   <div id="lvup"></div>
   <div id="flash"></div>
   <div id="danger"></div>
+  <div id="blindFx"></div>
 </div>
 
 <div id="modal"><div id="modalBox" class="win"></div></div>
@@ -324,9 +388,35 @@
   <div class="title win">
     <h1>ARCANE TOWER 3D</h1>
     <h2>마법사의 탑</h2>
-    <p>몰려오는 몬스터를 쓰러뜨리고 5층마다 나타나는 수호자를 넘어 더 높은 곳으로.<br>
-       레벨을 올려 능력치를 찍고, 등급 높은 장비를 줍고, 보스의 붉은 장판을 피하세요.</p>
-    <button class="big" id="bStart">탑에 오르기</button>
+
+    <!-- 로그인 전 -->
+    <div id="authPanel">
+      <p class="auIntro">닉네임과 비밀번호로 시작하세요.<br>2D 아케인 타워와 같은 계정을 씁니다.</p>
+      <div class="auRow"><input id="auU" maxlength="12" placeholder="닉네임 (2~12자)" autocomplete="username"
+        autocapitalize="off" spellcheck="false"></div>
+      <div class="auRow"><input id="auP" type="password" maxlength="64" placeholder="비밀번호 (8자 이상, 영문+숫자)"
+        autocomplete="current-password"></div>
+      <div class="auBtns"><button class="big" id="bLogin">로그인</button><button class="big alt" id="bReg">회원가입</button></div>
+      <p id="auMsg"></p>
+    </div>
+
+    <!-- 로그인 후 -->
+    <div id="charPanel" hidden>
+      <p class="auIntro" id="whoami"></p>
+      <button class="big" id="bCont" hidden>이어하기</button>
+      <button class="big" id="bNewChar" hidden>새 캐릭터 만들기</button>
+      <button class="big alt" id="bOut">로그아웃</button>
+      <p id="charMsg"></p>
+    </div>
+
+    <div id="pickPanel" hidden>
+      <h2 class="pickHead">속성을 고르세요</h2>
+      <p class="auIntro">처음 고른 속성이 주 속성입니다(피해 +20%).<br>4서클·7서클에서 하나씩 더 깨우고, 9서클이면 모두 다룹니다.</p>
+      <div id="pickGrid"></div>
+      <button class="big alt" id="bPickBack">돌아가기</button>
+      <p id="pickMsg"></p>
+    </div>
+
     <div class="keys">
       <div><kbd>W A S D</kbd> 이동</div><div><kbd>마우스</kbd> 조준</div>
       <div><kbd>좌클릭</kbd> 매직 애로우</div><div><kbd>1</kbd>~<kbd>5</kbd> 속성 마법</div>
@@ -340,8 +430,11 @@
   <div class="title win">
     <h1 style="font-size:26px">탑에서 쓰러졌다</h1>
     <h2 id="deadFloor">도달한 층: 1F</h2>
-    <p>이번 여정에서 얻은 골드와 장비는 사라집니다.<br>다시 도전해 더 높은 곳에 도달해 보세요.</p>
-    <button class="big" id="bRetry">다시 도전</button>
+    <p>이번 여정에서 잃은 것은 골드의 10%입니다.<br>레벨·장비·최고 기록은 그대로 남습니다.</p>
+    <div class="grid2" style="margin-bottom:8px">
+      <button class="big" id="bRetry">마을로 돌아가기</button>
+      <button class="big" id="bDeadTower" style="background:linear-gradient(180deg,#3a2f78,#1d1442);color:#fff">다시 도전</button>
+    </div>
   </div>
 </div>
 

@@ -74,6 +74,9 @@ export const sfx = {
   bossCast() { tone(200, 0.5, 'square', 0.05, 420); },
   death() { tone(220, 0.9, 'sawtooth', 0.1, 50); },
   potion() { tone(420, 0.2, 'sine', 0.08, 700); },
+  circle() { [262, 330, 392, 523, 659, 784, 1047, 1568].forEach((f, i) => {
+    tone(f, 0.5, 'triangle', 0.09, null, i * 0.1); tone(f * 2, 0.2, 'square', 0.025, null, i * 0.1); }); },
+  err() { tone(180, 0.14, 'square', 0.06, 120); },
 };
 
 // slow, sparse dungeon drone so the tower feels alive

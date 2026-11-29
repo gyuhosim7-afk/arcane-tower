@@ -83,6 +83,20 @@ export const ENEMY_SPRITES = {
   bat: { rows: () => R.bat1, h: 1.15, fly: true },
   skeleton: { rows: () => R.skel, h: 2.0 },
   wraith: { rows: () => R.hood2, map: hoodPal(['#9ad8d0','#5a9a96','#2a5a5a','#d8fff8'], '#ffffff'), h: 2.2, fly: true },
+  // 지하 전용 (2D 색 매핑 그대로)
+  riftfang: { rows: () => R.wolf, map: { g:'#4a2948', G:'#211428', k:'#ff7ad9', W:'#c94cff' }, h: 1.9 },
+  abyssalArcanist: { rows: () => R.hood2, map: hoodPal(['#382844','#21162f','#100b18','#a45cf0'], '#ff7ad9'), h: 2.3, fly: true },
+  obsidianGuard: { rows: () => R.golem, map: { g:'#3a3045', G:'#17121f', c:'#ff5a7a', e:'#c94cff' }, h: 2.6 },
+};
+
+// 지하 정예·레이드 보스 스프라이트 (2D spr 매핑)
+export const DEEP_BOSS_SPRITES = {
+  dreadMarshal: { rows: () => R.knight, map: { d:'#1a1022', G:'#362044', R:'#ff7ad9', r:'#c94cff', w:'#e0a8ff', W:'#ffffff' }, h: 4.4 },
+  voidTyrant: { rows: () => R.demon, map: { r:'#301426', R:'#160a20', P:'#582060', Y:'#ff7ad9', y:'#c94cff', k:'#ffffff' }, h: 4.8, fly: true },
+  underdeepGatekeeper: { rows: () => R.golem, map: { g:'#302437', G:'#17101d', c:'#c94cff', e:'#ff3a6a' }, h: 5.4 },
+  underdeepCore: { rows: () => R.dragon, map: { r:'#24102c', R:'#120819', P:'#5a1a72', y:'#ff3a6a', k:'#ff7ad9', w:'#c94cff' }, h: 5.6, fly: true },
+  underdeepLord: { rows: () => R.hood, map: hoodPal(['#3a2a4a','#22162e','#0e0814','#c94cff'], '#ff3a3a'), h: 5.6, fly: true },
+  underdeepOrigin: { rows: () => R.demon, map: { r:'#5a1a2a', R:'#2a0a14', P:'#3a1258', Y:'#ffd84a', y:'#ff3a3a', k:'#ff3a3a' }, h: 6.0, fly: true },
 };
 export const BOSS_SPRITES = [
   { rows: () => R.skel, map: { v:'#cfd6ff', V:'#8a92b8', k:'#ffcf6e', r:'#ff5a3a' }, h: 4.2 },
@@ -98,6 +112,8 @@ export const NPC_DEFS = {
   luna:   { name: '연금술사 루나', rows: () => R.luna, h: 2.2, hint: '[F] 마법서 · 물약' },
   thorgan:{ name: '대장장이 토르간', rows: () => R.thorgan, h: 2.2, hint: '[F] 장비 강화' },
   quest:  { name: '현상금 카일라', rows: () => R.quest, h: 2.2, hint: '[F] 현상금' },
+  raon:   { name: '보급상 라온', rows: () => R.quest, h: 2.2, hint: '[F] 물자 거래',
+            map: { r:'#3fa9c0', R:'#1f6f8a', y:'#ffe6a0', n:'#5a7a44', N:'#2f4a24', s:'#f2c9a0', S:'#c98f6b' } },
 };
 export const HERO_PAL = {
   fire:    ['#e65a4a','#a82c30','#5e1620','#ffcf7a'],

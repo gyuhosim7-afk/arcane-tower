@@ -133,10 +133,11 @@ export function buildTown(scene) {
     { key: 'luna',    x:  5.5, z: -4.5 },
     { key: 'thorgan', x: -5.5, z:  5.0 },
     { key: 'quest',   x:  5.5, z:  5.0 },
+    { key: 'raon',    x:  0.0, z: -2.2 },
   ];
   for (const s of spots) {
     const def = NPC_DEFS[s.key];
-    const ng = makeSpriteObject(def.rows(), undefined, def.h, { glow: 0.2, shadow: false });
+    const ng = makeSpriteObject(def.rows(), def.map, def.h, { glow: 0.2, shadow: false });
     const wrap = new THREE.Group();
     wrap.add(ng);
     wrap.position.set(s.x, 0, s.z);
@@ -169,7 +170,22 @@ export function buildTown(scene) {
   gate.position.set(0, 0, -11.5);
   g.add(gate);
 
-  g.userData = { npcs, gate, portal, fount, water, top, gateGlow, motes };
+  // 지하 균열문 — 2D의 지하 던전 입구를 마을 서쪽에 세운다
+  const deep = new THREE.Group();
+  const dArch = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.2, 6, 20, Math.PI), mat(0x4a2a66));
+  dArch.position.y = 2.1; deep.add(dArch);
+  const rift = new THREE.Mesh(
+    new THREE.CircleGeometry(1.9, 22),
+    basic(0xc94cff, { transparent: true, opacity: 0.4, side: THREE.DoubleSide }),
+  );
+  rift.position.y = 1.95; deep.add(rift);
+  const riftGlow = glowSprite(0xc94cff, 7); riftGlow.position.y = 1.95; deep.add(riftGlow);
+  const riftLight = new THREE.PointLight(0xc94cff, 9, 14, 2); riftLight.position.y = 2.2; deep.add(riftLight);
+  deep.position.set(-11.5, 0, 0);
+  deep.rotation.y = Math.PI / 2;
+  g.add(deep);
+
+  g.userData = { npcs, gate, portal, fount, water, top, gateGlow, motes, deep, rift, riftGlow };
   return g;
 }
 
@@ -225,4 +241,9 @@ export function animateTown(town, camera, t, dt) {
   d.gate.userData.phase = (d.gate.userData.phase || 0) + dt;
   d.portal.material.opacity = 0.28 + Math.sin(t * 2.4) * 0.12;
   d.gateGlow.scale.setScalar(6.4 + Math.sin(t * 3) * 0.5);
+  if (d.rift) {
+    d.rift.material.opacity = 0.3 + Math.sin(t * 1.8) * 0.13;
+    d.riftGlow.scale.setScalar(6.2 + Math.sin(t * 2.2) * 0.6);
+    d.riftGlow.rotation.z += dt * 0.3;
+  }
 }
