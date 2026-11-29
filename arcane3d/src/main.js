@@ -1787,7 +1787,7 @@ function equipItem(it) {
 $('bInv').onclick = openInventory;
 $('bView').onclick = () => setView(view === 'first' ? 'third' : 'first');
 $('bStat').onclick = openStats;
-$('bSound').onclick = () => { const on = toggleAudio(); $('bSound').textContent = on ? '🔊' : '🔇'; toast(on ? '소리 켜짐' : '소리 꺼짐'); };
+$('bSound').onclick = () => { const on = toggleAudio(); $('bSound').textContent = on ? '소리' : '음소거'; $('bSound').classList.toggle('on', !on); toast(on ? '소리 켜짐' : '소리 꺼짐'); };
 $('bAuto').onclick = toggleAutoAim;
 $('bPause').onclick = () => { if (S.mode === 'playing') openModal(pauseHtml()); };
 

@@ -29,20 +29,23 @@
     box-shadow:0 0 0 2px var(--ink), inset 0 0 0 2px var(--ink), 0 8px 24px rgba(0,0,0,.55)}
   /* top-left player status */
   #pstat{position:absolute;left:10px;top:10px;width:250px;padding:7px 9px 8px;display:flex;gap:8px;align-items:center}
-  .lvl{width:38px;height:38px;flex:0 0 38px;border-radius:50%;display:grid;place-items:center;
-    background:#0b1030;border:2px solid var(--gold);font-weight:400;font-size:10px;color:var(--gold);
-    text-align:center;line-height:1;letter-spacing:1px}
-  .lvl b{font-size:17px;display:block;color:#fff}
+  .lvl{width:42px;height:42px;flex:0 0 42px;border-radius:50%;display:grid;place-items:center;
+    background:radial-gradient(circle at 50% 36%,#1a2250,#0b1030);
+    border:2px solid #e8c070;box-shadow:0 0 0 2px #6a5230,0 0 0 4px #04050c;
+    font-size:9px;color:#ffe27a;text-align:center;line-height:1;letter-spacing:1px}
+  .lvl b{font-size:18px;display:block;color:#fff;text-shadow:1px 1px 0 #000}
   .bars{flex:1;min-width:0}
-  .bar{position:relative;height:12px;border-radius:0;background:#060a24;overflow:hidden;
-    border:1px solid #000;margin-bottom:4px}
-  .bar>i{position:absolute;inset:0;transform-origin:left;transition:transform .12s linear}
+  /* 2D 원작과 같은 굵은 막대: 빨강 HP / 파랑 MP, 금색 테두리 */
+  .bar{position:relative;height:15px;border-radius:0;background:#0a0e2a;overflow:hidden;
+    border:1px solid #c9a060;box-shadow:inset 0 0 0 1px #04050c;margin-bottom:3px}
+  .bar>i{position:absolute;inset:0;transform-origin:left;transition:transform .12s linear;
+    box-shadow:inset 0 2px 0 rgba(255,255,255,.28)}
   .bar>span{position:absolute;inset:0;display:grid;place-items:center;font-size:10px;font-weight:400;
     letter-spacing:.5px;color:#fff;text-shadow:1px 1px 0 #000}
-  .hp>i{background:linear-gradient(180deg,#ff8a8a,#c22d4a)}
-  .mp>i{background:linear-gradient(180deg,#8fd0ff,#2a52c7)}
-  .xp{height:5px}
-  .xp>i{background:linear-gradient(90deg,#ffe27a,#ff9d2e)}
+  .hp>i{background:linear-gradient(180deg,#ff8a7a,#d83a3a 55%,#7a1420)}
+  .mp>i{background:linear-gradient(180deg,#9ac4ff,#3a6ae0 55%,#1a3080)}
+  .xp{height:5px;border-color:#6a5230}
+  .xp>i{background:linear-gradient(90deg,#c8ffc8,#7ee08a);box-shadow:none}
   .name{font-size:10px;color:var(--dim);letter-spacing:1px;margin-bottom:4px;display:flex;justify-content:space-between}
   .name b{color:#fff;font-size:12px;letter-spacing:.5px}
   /* right: floor + minimap */
@@ -61,13 +64,14 @@
   .chip b{color:#fff}
   /* skill bar */
   #skills{position:absolute;left:50%;transform:translateX(-50%);bottom:10px;display:flex;gap:5px;pointer-events:auto}
-  .skill{position:relative;width:46px;height:46px;border:2px solid #8d9be0;border-radius:4px;
+  .skill{position:relative;width:46px;height:46px;border:2px solid #c9a060;border-radius:3px;
     background:linear-gradient(180deg,#18205a,#0c1240);display:grid;place-items:center;cursor:pointer;
     box-shadow:0 0 0 2px #04050c, inset 0 0 0 1px rgba(255,255,255,.08);overflow:hidden}
   .skill:active{transform:translateY(1px)}
   .skill svg{width:24px;height:24px;filter:drop-shadow(1px 1px 0 #000)}
-  .skill .k{position:absolute;top:1px;left:4px;font-size:9px;color:#c9d2ff}
-  .skill .c{position:absolute;bottom:1px;right:4px;font-size:9px;color:#fff}
+  .skill .k{position:absolute;top:0;left:0;min-width:14px;height:14px;padding:0 2px;font-size:9px;
+    display:grid;place-items:center;color:#1a1206;background:#e8c070;border-bottom-right-radius:3px}
+  .skill .c{position:absolute;bottom:1px;right:3px;font-size:10px;color:#9ac4ff}
   .skill .cd{position:absolute;inset:0;background:rgba(2,3,12,.72);transform-origin:bottom;pointer-events:none}
   .skill.off{filter:grayscale(.85) brightness(.6)}
   .skill.pass{width:40px}
@@ -99,10 +103,10 @@
     transform:translate(-50%,-50%);animation:ft 1s ease-out forwards;white-space:nowrap}
   @keyframes ft{0%{opacity:1;margin-top:0}100%{opacity:0;margin-top:-44px}}
   /* right buttons */
-  #sys{position:absolute;right:10px;top:132px;display:flex;flex-direction:column;gap:5px;pointer-events:auto}
-  .ib{width:38px;height:34px;border:2px solid #8d9be0;border-radius:4px;background:#18205a;
-    color:#e6e9ff;display:grid;place-items:center;cursor:pointer;font-size:13px;position:relative;
-    font-family:var(--font);box-shadow:0 0 0 2px #04050c}
+  #sys{position:absolute;right:10px;top:132px;display:flex;flex-direction:column;gap:4px;align-items:flex-end;pointer-events:auto}
+  .ib{min-width:52px;height:26px;padding:0 9px;border:2px solid #8d9be0;border-radius:4px;background:#18205a;
+    color:#e6e9ff;display:grid;place-items:center;cursor:pointer;font-size:12px;position:relative;
+    font-family:var(--font);box-shadow:0 0 0 2px #04050c;white-space:nowrap}
   .ib:hover{color:var(--gold);border-color:#fff}
   .ib.on{color:#1a1206;background:linear-gradient(180deg,#e8b84a,#b8862a);border-color:#ffe27a}
   .ib .dot{position:absolute;right:3px;top:3px;width:6px;height:6px;background:#ffd36e;display:none}
@@ -266,11 +270,11 @@
 
   <div id="sys">
     <button class="ib" id="bView" title="시점 전환 (V)">1인칭</button>
-    <button class="ib" id="bInv" title="가방 (Tab)">🎒</button>
-    <button class="ib" id="bStat" title="능력치 (C)">📈</button>
-    <button class="ib" id="bSound" title="소리 (M)">🔊</button>
-    <button class="ib" id="bAuto" title="자동 조준 (T)">🎯</button>
-    <button class="ib" id="bPause" title="일시정지 (Esc)">⏸</button>
+    <button class="ib" id="bInv" title="가방 (Tab)">가방</button>
+    <button class="ib" id="bStat" title="능력치 (C)">능력</button>
+    <button class="ib" id="bSound" title="소리 (M)">소리</button>
+    <button class="ib" id="bAuto" title="자동 조준 (T)">자동</button>
+    <button class="ib" id="bPause" title="메뉴 (Esc)">메뉴</button>
   </div>
 
   <div id="chips">
