@@ -53,9 +53,11 @@ export async function login(nick, pw) {
   const r = await api('login', { u, p: pw });
   if (!r.ok) return r;
   storeAuth({ u: r.u, name: r.name || r.u, token: r.token, dev: !!r.dev });
-  Session.hasChar = !!r.save;
+  const r3 = await api('load3d', {});
+  const s3 = (r3 && r3.save) || null;
+  Session.hasChar = !!s3;
   Session.offline = false;
-  return r;
+  return { ...r, save: s3 };  // 3D는 2D 캐릭터가 아니라 3D 전용 슬롯만 쓴다
 }
 
 export async function register(nick, pw) {
@@ -65,14 +67,16 @@ export async function register(nick, pw) {
   const r = await api('register', { u, p: pw });
   if (!r.ok) return r;
   storeAuth({ u: r.u, name: r.name || r.u, token: r.token, dev: !!r.dev });
-  Session.hasChar = !!r.save;
+  const r3 = await api('load3d', {});
+  const s3 = (r3 && r3.save) || null;
+  Session.hasChar = !!s3;
   Session.offline = false;
-  return r;
+  return { ...r, save: s3 };  // 3D는 2D 캐릭터가 아니라 3D 전용 슬롯만 쓴다
 }
 
 export async function reload() {
   if (!loggedIn()) return { err: 'session' };
-  const r = await api('load', {});
+  const r = await api('load3d', {});
   if (r.err === 'session') clearAuth();
   else if (r.ok) {
     if (r.name && Session.auth) storeAuth({ ...Session.auth, name: r.name, dev: !!r.dev });
@@ -255,13 +259,14 @@ export const isDead = () => CLOUD.dead;
 export function revive() { CLOUD.dead = false; CLOUD.fail = 0; }
 
 export async function pushSave(S, force = false) {
-  if (!loggedIn() || !Session.hasChar || CLOUD.dead || CLOUD.busy) return null;
+  if (!loggedIn() || CLOUD.dead || CLOUD.busy) return null;
+  if (!Session.hasChar && !force) return null;   // 새 캐릭 첫 저장은 force로 허용
   if (!CLOUD.dirty && !force) return null;
   CLOUD.busy = true;
   CLOUD.dirty = false;
-  const r = await api('save', { save: buildSave(S) });
+  const r = await api('save3d', { save: buildSave(S) });
   CLOUD.busy = false;
-  if (r.ok) { CLOUD.fail = 0; return r; }
+  if (r.ok) { CLOUD.fail = 0; Session.hasChar = true; return r; }
   CLOUD.dirty = true;
   if (r.err === 'session') { CLOUD.dead = true; clearAuth(); }
   else if (r.err === 'bad') CLOUD.lastWhy = r.why || '비정상 데이터';

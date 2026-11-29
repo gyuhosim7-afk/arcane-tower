@@ -1000,6 +1000,22 @@ export class Accounts extends DurableObject {
       }
       return json({ ok: 1, u: acc.u, name: acc.name || acc.u, dev: dev(acc.u), save: acc.save || null, serverCharacterReady: !!acc.serverCharacter });
     }
+    // ── 3D 전용 저장 슬롯 (acc.save3d). 2D 캐릭터(acc.save)와 완전히 분리된다. ──
+    if (path === "/api/load3d") {
+      return json({ ok: 1, u: acc.u, name: acc.name || acc.u, dev: dev(acc.u), save: acc.save3d || null });
+    }
+    if (path === "/api/save3d") {
+      const incoming = b.save, why = checkSave(incoming, acc.save3d, dev(acc.u), (Date.now() - (acc.saved3d || 0)) / 60000);
+      if (why) return json({ err: "bad", why }, 400);
+      acc.save3d = incoming; acc.saved3d = Date.now();
+      await this.ctx.storage.put("u:" + acc.u, acc);
+      return json({ ok: 1 });
+    }
+    if (path === "/api/delchar3d") {
+      acc.save3d = null; acc.saved3d = 0;
+      await this.ctx.storage.put("u:" + acc.u, acc);
+      return json({ ok: 1 });
+    }
     if (path === "/api/logout") {
       await this.ctx.storage.delete("tok:" + acc.tok); acc.tok = null;
       await this.ctx.storage.put("u:" + acc.u, acc);
