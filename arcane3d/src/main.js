@@ -496,7 +496,7 @@ function spawnEnemy(type, x, z, elite = false) {
     // 지하 — 방 번호로만 강해진다 (2D deepMul과 같은 결)
     const room = Math.max(1, S.room || 1);
     hp = def.hp * 1.45 * Math.pow(1.19, room - 1) * (elite ? 3.4 : 1);
-    dmg = def.dmg * 1.3 * Math.pow(1.08, room - 1) * (elite ? 1.6 : 1);
+    dmg = def.dmg * 1.05 * Math.pow(1.065, room - 1) * (elite ? 1.45 : 1);
     speed = def.speed * (1 + Math.min(0.35, (room - 1) * 0.014));
   } else {
     // per-round HP curve - keeps floors 1..N feeling like a climb
@@ -1123,7 +1123,7 @@ function bossDeepPattern(b, dx, dz, dist) {
       const tx = Math.sin(a) * r, tz = Math.cos(a) * r;
       tele.show(tx, tz, 1.6, 1.3, 0xc94cff, () => {
         particles.spawn(new THREE.Vector3(tx, 0.4, tz), new THREE.Color(0xc94cff), 8, { speed: 4, up: 4, life: 0.5, size: 1.2 });
-        if (Math.hypot(S.pos.x - tx, S.pos.z - tz) < 1.7) hurtPlayer(b.dmg * 0.55, 0.5);
+        if (Math.hypot(S.pos.x - tx, S.pos.z - tz) < 1.7) hurtPlayer(b.dmg * 0.45, 0.5);
       });
     }
     sfx.bossCast();
@@ -1179,13 +1179,13 @@ function bossAttack() {
     b.cast = b.castMax = 1.55;
     const tx = clamp(p.x, -16, 16), tz = clamp(p.z, -16, 16);
     b.busy = 1.55 + 0.9;
-    tele.show(tx, tz, 3.0, 1.5, 0xff3322, () => {
+    tele.show(tx, tz, 3.0, 1.7, 0xff3322, () => {
       addShake(0.4);
       flash(0.2, '#ff5a3a');
       sfx.bossCast();
       particles.spawn(new THREE.Vector3(tx, 0.5, tz), new THREE.Color(0xff5a2a), 20, { speed: 7, up: 4, life: 0.7, size: 1.6 });
       particles.spawn(new THREE.Vector3(tx, 0.5, tz), new THREE.Color(0xffd36e), 10, { speed: 5, up: 3, life: 0.5 });
-      if (Math.hypot(S.pos.x - tx, S.pos.z - tz) < 3.0) hurtPlayer(b.dmg * 0.9, 0.6);
+      if (Math.hypot(S.pos.x - tx, S.pos.z - tz) < 3.0) hurtPlayer(b.dmg * 0.65, 0.6);
     });
     particles.spawn(b.g.position.clone().setY(2), new THREE.Color(0xff7a4a), 10, { speed: 3.5, up: 3, life: 0.6 });
   } else if (roll < 0.68) {
@@ -1197,7 +1197,7 @@ function bossAttack() {
   } else if (roll < 0.9) {
     // 투기장을 도는 화염 고리 — 사이 간격이 넓어 지나갈 곳이 있다
     b.cast = b.castMax = 1.25;
-    const count = b.enraged ? 7 : 5;
+    const count = b.enraged ? 6 : 5;
     b.busy = 1.25 + 1.5;
     const start = Math.random() * TAU;
     const gapIndex = (Math.random() * count) | 0; // 한 칸은 비워 둔다
@@ -1206,7 +1206,7 @@ function bossAttack() {
       const a = start + (i / count) * TAU;
       const r = 7.2;
       const tx = Math.sin(a) * r, tz = Math.cos(a) * r;
-      tele.show(tx, tz, 1.55, 1.35 + i * 0.04, 0xff3a2a, () => {
+      tele.show(tx, tz, 1.55, 1.6 + i * 0.04, 0xff3a2a, () => {
         particles.spawn(new THREE.Vector3(tx, 0.4, tz), new THREE.Color(0xff6a3a), 7, { speed: 3.5, up: 3.5, life: 0.45, size: 1.1 });
         if (Math.hypot(S.pos.x - tx, S.pos.z - tz) < 1.55) hurtPlayer(b.dmg * 0.6, 0.5);
       });
@@ -1744,7 +1744,7 @@ function spawnDeepBoss(key) {
   const boss = {
     g, name: def.name, tier: def.tier, deepKey: key, raid: !!def.raidBoss,
     isBoss: true, hp: maxHp, maxHp,
-    dmg: def.dmg * 1.3 * Math.pow(1.07, room - 1),
+    dmg: def.dmg * Math.pow(1.05, room - 1),
     radius: def.raidBoss ? 1.9 : 1.6, def: { radius: 1.9 },
     dead: false, t: 0, atkCd: 2.6, busy: 0, phase: 0, state: 'idle',
     castMax: 0, cast: 0, enraged: false, flash: 0, floor: S.floor, room,
