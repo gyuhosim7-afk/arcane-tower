@@ -2374,6 +2374,23 @@ window.__closeModal = closeModal;
 // test hooks (only reachable from this page's own console/automation)
 window.__arcane = { S, enemies };
 
+// ---- 자동 업데이트: 새 버전이 배포되면 안전할 때(타이틀/마을/사망) 새로고침한다 ----
+// 3D는 저장이 없어서 던전 도중엔 새로고침하지 않는다. 버전은 index.html의 window.AT3D_VER.
+(function autoUpdate3D(){
+  if(!/^https?:$/.test(location.protocol)) return;
+  const cur = +window.AT3D_VER || 0;
+  let pending = false;
+  const safe = () => S.mode==='title' || S.mode==='dead' || (S.mode==='playing' && S.zone==='town');
+  const check = () => fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' })
+    .then(r => r.ok ? r.text() : null).then(t => {
+      if(!t) return; const m = /AT3D_VER\s*=\s*(\d+)/.exec(t);
+      if(m && +m[1] > cur && !pending){ pending = true; try{ toast('새 버전이 나왔어요 — 마을/타이틀에서 자동 새로고침', 4000); }catch(e){} }
+    }).catch(()=>{});
+  check();
+  setInterval(check, 90000);
+  setInterval(() => { if(pending && safe()) location.reload(); }, 3000);
+})();
+
 // ---------------------------------------------------------------- self test
 // ?selftest runs headless logic checks and paints the result into the page so
 // the run can be verified from a screenshot.
