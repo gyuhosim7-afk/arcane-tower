@@ -116,7 +116,7 @@ const S = {
   vel: new THREE.Vector3(),
   facing: 0, aim: 0,
   attackCd: 0, teleCd: 0, dashT: 0, invuln: 0, castT: 0,
-  cooldowns: {}, autoAim: false, boss: null, wave: 0,
+  cooldowns: {}, autoAim: true, boss: null, wave: 0,
   transition: 0, transitionMsg: '', portal: false,
   shake: 0, hitstop: 0, slowmo: 0,
   regenT: 0, walkT: 0,
@@ -325,6 +325,7 @@ function buildSkillBar() {
   b.title = '기본 공격';
   b.onclick = () => castSkill(-1);
   bar.appendChild(b);
+  const ab = document.getElementById('bAuto'); if (ab) ab.classList.toggle('on', S.autoAim);
   syncSkillCds();
 }
 
@@ -632,10 +633,13 @@ function teleport() {
   syncSkillCds();
 }
 
+const SKILL_UNLOCK = [1, 3, 6, 9, 12]; // 각 속성 마법 해금 레벨 (처음엔 1번만)
+function skillUnlocked(i){ return S.level >= (SKILL_UNLOCK[i] || 1); }
 function castSkill(i) {
   if (S.mode !== 'playing') return;
   if (S.zone === 'town') { toast('마을에서는 마법을 쓸 수 없습니다', 1200); return; }
   if (i === -1) { basicAttack(true); return; }
+  if (i >= 0 && !skillUnlocked(i)) { toast(`아직 못 배운 마법입니다 · Lv.${SKILL_UNLOCK[i]}부터`, 1300); return; }
   const sk = SKILLS[i];
   if (sk.id === 'heal') {
     if (S.mp < sk.cost) { toast('마나가 부족합니다', 900); return; }
@@ -1713,7 +1717,11 @@ function syncSkillCds() {
     const frac = cd > 0 ? cd / sk.cd : 0;
     const cdEl = el.querySelector('.cd');
     if (cdEl) cdEl.style.transform = `scaleY(${frac})`;
-    el.classList.toggle('off', S.mp < sk.cost || cd > 0);
+    const locked = i < SKILLS.length && !skillUnlocked(i);
+    el.classList.toggle('locked', locked);
+    const cEl = el.querySelector('.c');
+    if (cEl) cEl.textContent = locked ? 'Lv' + SKILL_UNLOCK[i] : sk.cost;
+    el.classList.toggle('off', !locked && (S.mp < sk.cost || cd > 0));
   });
 }
 
@@ -1994,7 +2002,7 @@ function npcNear() {
 function updateTown(dt) {
   nearestNpc = npcNear();
   const hint = $('hint');
-  const atGate = Math.hypot(S.pos.x, S.pos.z + 11.5) < 3.2;
+  const atGate = Math.hypot(S.pos.x, S.pos.z + 11.5) < 4.8;
   if (nearestNpc) {
     hint.classList.add('show');
     hint.innerHTML = `<b>${nearestNpc.name}</b> — <b>[F]</b> ${nearestNpc.hint.replace('[F] ', '')}`;
@@ -2009,7 +2017,7 @@ function updateTown(dt) {
 function townInteract() {
   if (!nearestNpc) nearestNpc = npcNear();
   if (nearestNpc) { openNpc(nearestNpc.key); return; }
-  if (Math.hypot(S.pos.x, S.pos.z + 11.5) < 3.2) enterDungeon(S.floor || 1);
+  if (Math.hypot(S.pos.x, S.pos.z + 11.5) < 4.8) enterDungeon(S.floor || 1);
 }
 
 // --- 2차 전직 / 상점 ---
