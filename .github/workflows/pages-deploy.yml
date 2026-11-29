@@ -9,6 +9,7 @@ on:
       - "server/build.mjs"
       - "server/package.json"
       - "server/package-lock.json"
+      - "arcane3d/**"
       - ".github/workflows/pages-deploy.yml"
   workflow_dispatch:
 

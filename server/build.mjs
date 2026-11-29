@@ -55,4 +55,10 @@ const assetsDir = join(here, "..", "assets");
 if (existsSync(assetsDir)) cpSync(assetsDir, join(outDir, "assets"), { recursive: true, force: true });
 const nojekyll = join(here, "..", ".nojekyll");
 if (existsSync(nojekyll)) writeFileSync(join(outDir, ".nojekyll"), readFileSync(nojekyll));
+// 3D 버전은 /arcane3d/ 하위 경로에 그대로 복사한다. (2D 게임은 루트에 그대로 둔다)
+const modernDir = join(here, "..", "arcane3d");
+if (existsSync(modernDir)) {
+  cpSync(modernDir, join(outDir, "arcane3d"), { recursive: true, force: true });
+  console.log("arcane3d copied to /arcane3d/");
+}
 console.log(`obfuscated build ${build}: ${(js.length / 1024) | 0}KB -> ${(result.length / 1024) | 0}KB`);

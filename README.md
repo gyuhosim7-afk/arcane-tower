@@ -4,6 +4,14 @@
 
 픽셀 아트 마법사 육성 RPG. 게임 코드는 `index.html`에 있고, 공격 이펙트 스프라이트는 `assets/pixelfx/`에서 불러옵니다.
 
+## 3D 버전
+
+같은 세계관을 **1인칭 픽셀 3D**로 옮긴 `arcane3d/`가 함께 배포됩니다.
+
+- 플레이: https://gyuhosim7-afk.github.io/arcane-tower/arcane3d/
+- 마을·NPC 4명·상점·2차 전직(직업 8종) 포함
+- 조작과 구조는 [arcane3d/README.md](arcane3d/README.md) 참고
+
 ## 효과 에셋 출처
 속성 공격 이펙트는 [Pixelfx](https://patch-gg.github.io/pixelfx/)의 Patch 및 Hugo Duprez 제작 에셋을 사용합니다. MIT 라이선스 조건에 따라 원본 프레임에서 투명 스프라이트시트를 생성하고 픽셀 품질을 유지하며 축소했습니다. 출처: [GitHub 저장소](https://github.com/patch-gg/pixelfx). 라이선스 전문은 `assets/pixelfx/LICENSE`에 포함되어 있습니다.
 기본 비전 투사체에는 같은 라이선스의 Arcane Beam을 추가했고, 8개 속성 투사체와 방향·파동형 공격에도 속성에 맞는 애니메이션을 연결했습니다. 적을 직접 타격하면 짧은 히트스톱, 흰색 피격 플래시, 색상별 스파크 파티클이 발생하며, 큰 스프라이트 효과는 주문의 착탄 지점에 집중해 화면이 과하게 겹치지 않게 했습니다.

@@ -1,0 +1,5 @@
+server
+.github
+README.md
+wrangler.jsonc
+node_modules
