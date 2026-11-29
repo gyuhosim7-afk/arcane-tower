@@ -495,9 +495,9 @@ function spawnEnemy(type, x, z, elite = false) {
   if (deep) {
     // 지하 — 방 번호로만 강해진다 (2D deepMul과 같은 결)
     const room = Math.max(1, S.room || 1);
-    hp = def.hp * Math.pow(1.15, room - 1) * (elite ? 3.2 : 1);
-    dmg = def.dmg * Math.pow(1.055, room - 1) * (elite ? 1.4 : 1);
-    speed = def.speed * (1 + Math.min(0.3, (room - 1) * 0.012));
+    hp = def.hp * 1.45 * Math.pow(1.19, room - 1) * (elite ? 3.4 : 1);
+    dmg = def.dmg * 1.3 * Math.pow(1.08, room - 1) * (elite ? 1.6 : 1);
+    speed = def.speed * (1 + Math.min(0.35, (room - 1) * 0.014));
   } else {
     // per-round HP curve - keeps floors 1..N feeling like a climb
     const lvlScale = Math.pow(1.10, S.floor - 1);
@@ -1739,12 +1739,12 @@ function spawnDeepBoss(key) {
   g.scale.setScalar(scale);
   g.position.set(0, 0, -9);
   const room = Math.max(1, S.room || 1);
-  const hpMul = Math.pow(1.075, room - 1) * (def.raidBoss ? 1 + Math.max(0, room - 10) * 0.05 : 1);
+  const hpMul = 1.5 * Math.pow(1.11, room - 1) * (def.raidBoss ? 1 + Math.max(0, room - 10) * 0.07 : 1);
   const maxHp = Math.round(def.hp * hpMul);
   const boss = {
     g, name: def.name, tier: def.tier, deepKey: key, raid: !!def.raidBoss,
     isBoss: true, hp: maxHp, maxHp,
-    dmg: def.dmg * Math.pow(1.04, room - 1),
+    dmg: def.dmg * 1.3 * Math.pow(1.07, room - 1),
     radius: def.raidBoss ? 1.9 : 1.6, def: { radius: 1.9 },
     dead: false, t: 0, atkCd: 2.6, busy: 0, phase: 0, state: 'idle',
     castMax: 0, cast: 0, enraged: false, flash: 0, floor: S.floor, room,
