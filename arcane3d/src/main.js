@@ -1424,9 +1424,12 @@ function updatePlayer(dt) {
   const run = shiftHeld ? 1.45 : 1;
   const speed = 8.6 * run * (S.castT > 0 ? 0.6 : 1) * (S.dashT > 0 ? 2.4 : 1);
   // camera-relative movement: forward is where the camera looks
-  const baseYaw = view === 'first' ? S.aim : camYaw;
-  const ix = move.x * Math.cos(baseYaw) - move.y * Math.sin(baseYaw);
-  const iz = -move.x * Math.sin(baseYaw) - move.y * Math.cos(baseYaw);
+  // 전진(W)은 보고 있는 방향으로. 1인칭은 조준 방향, 3인칭은 카메라가 바라보는 방향(=카메라 반대편).
+  const fwd = view === 'first'
+    ? { x: Math.sin(S.aim), z: Math.cos(S.aim) }
+    : { x: -Math.sin(camYaw), z: -Math.cos(camYaw) };
+  const ix = move.y * fwd.x + move.x * (-fwd.z);
+  const iz = move.y * fwd.z + move.x * (fwd.x);
   S.vel.x = lerp(S.vel.x, ix * speed, 1 - Math.pow(0.001, dt));
   S.vel.z = lerp(S.vel.z, iz * speed, 1 - Math.pow(0.001, dt));
   S.pos.x += S.vel.x * dt;

@@ -1,6 +1,6 @@
 // index.html(읽기 쉬운 원본)의 게임 코드를 암호화·난독화해서 server/public/index.html로 내보낸다.
 // 친구가 사이트 소스를 봐도 뜯어보기 어렵게 만드는 용도. (서버 검증이 진짜 조작 방지)
-import { readFileSync, writeFileSync, mkdirSync, cpSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, cpSync, existsSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import JsOb from "javascript-obfuscator";
@@ -58,7 +58,27 @@ if (existsSync(nojekyll)) writeFileSync(join(outDir, ".nojekyll"), readFileSync(
 // 3D 버전은 /arcane3d/ 하위 경로에 그대로 복사한다. (2D 게임은 루트에 그대로 둔다)
 const modernDir = join(here, "..", "arcane3d");
 if (existsSync(modernDir)) {
-  cpSync(modernDir, join(outDir, "arcane3d"), { recursive: true, force: true });
-  console.log("arcane3d copied to /arcane3d/");
+  const outModern = join(outDir, "arcane3d");
+  cpSync(modernDir, outModern, { recursive: true, force: true });
+  // 3D는 ES 모듈이라 import/export 이름(모듈 간 연결)은 유지하고 내부만 난독화한다.
+  // vendor/의 three.js는 이미 최소화돼 있고 크므로 건드리지 않는다.
+  const srcDir = join(outModern, "src");
+  if (existsSync(srcDir)) {
+    for (const f of readdirSync(srcDir)) {
+      if (!f.endsWith(".js")) continue;
+      const code = readFileSync(join(srcDir, f), "utf8");
+      const ob = JsOb.obfuscate(code, {
+        compact: true, target: "browser", renameGlobals: false,
+        identifierNamesGenerator: "hexadecimal",
+        stringArray: true, stringArrayEncoding: ["base64"], stringArrayThreshold: 0.7,
+        selfDefending: false, controlFlowFlattening: false, deadCodeInjection: false,
+        transformObjectKeys: false,
+      }).getObfuscatedCode();
+      writeFileSync(join(srcDir, f), ob);
+    }
+    console.log("arcane3d obfuscated to /arcane3d/");
+  } else {
+    console.log("arcane3d copied to /arcane3d/");
+  }
 }
 console.log(`obfuscated build ${build}: ${(js.length / 1024) | 0}KB -> ${(result.length / 1024) | 0}KB`);
