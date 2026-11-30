@@ -161,6 +161,8 @@ export function makeModel(key, opts = {}) {
     if (opts.hide && opts.hide.some(h => nm.includes(h))) o.visible = false;
     if (opts.only && !opts.only.some(h => nm.includes(h))) o.visible = false;
   });
+  // 같은 뼈대 위에 몸을 새로 만들어 붙인다 (bestiary.js)
+  if (opts.build) opts.build(inner, opts.variant || 1);
   // 키 맞추기 (스키닝까지 반영한 실제 정점으로 잰다)
   inner.updateMatrixWorld(true);
   const box = new THREE.Box3(), v = new THREE.Vector3();
@@ -183,8 +185,9 @@ export function makeModel(key, opts = {}) {
     const nm = o.name || '';
     const vm = opts.variant ? (VARIANTS[key] || [])[opts.variant - 1] : null; // 색 바꾸기 (1~3)
     const conv = (sm) => {
-      const isEye = /Eyes/.test(nm); // KayKit 해골의 눈만 빛나게
-      const m = grimMat(sm, isEye ? { ...opts, glow: opts.eyeGlow ?? 0xff4a1a, glowK: 1.6, dark: 1 } : { ...opts, variantMap: vm });
+      const partGlow = sm.userData && sm.userData.glow; // 직접 만든 몸의 빛나는 부분
+      const isEye = /Eyes/.test(nm) || partGlow != null; // KayKit 해골의 눈만 빛나게
+      const m = grimMat(sm, isEye ? { ...opts, glow: partGlow ?? opts.eyeGlow ?? 0xff4a1a, glowK: partGlow != null ? 1.2 : 1.6, dark: 1 } : { ...opts, variantMap: opts.build ? null : vm });
       mats.push(m);
       return m;
     };
