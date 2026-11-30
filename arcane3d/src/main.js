@@ -29,7 +29,7 @@ import {
   spellIcon, spellColor, startSpellFor,
 } from './spells.js';
 import {
-  IS_MOBILE, makeRenderer, createPlayer, createEnemyMesh, createBossMesh, createDeepBossMesh, buildRoom, getRoom,
+  IS_MOBILE, makeRenderer, createPlayer, createEnemyMesh, updateModels, createBossMesh, createDeepBossMesh, buildRoom, getRoom,
   animateRoom, Particles, Telegraphs, ImpactFX, createProjMesh, createPickupMesh, glowSprite, basic, mat,
   resizePixelCanvas, faceCamera, tintHero, ROOM_OBSTACLES, skyGradient,
 } from './art.js';
@@ -2082,7 +2082,11 @@ function updateEnemies(dt) {
 
     // animation
     e.walk += dt * (2 + spd * 1.4);
-    if (e.type === 'slime') {
+    if (e.type === 'slime' && g.userData.model) {
+      // 무료 모델은 자체 걷기 애니메이션이 있으므로 크기만 맞춘다
+      g.position.y = 0;
+      g.scale.setScalar(e.elite ? 1.45 : 1);
+    } else if (e.type === 'slime') {
       const hop = Math.abs(Math.sin(e.walk * 2.2));
       g.position.y = hop * 0.35;
       g.scale.y = 1 - hop * 0.18;
@@ -3790,6 +3794,7 @@ function tick(dt) {
   const T = performance.now() / 1000;
   if (S.hitstop > 0) { S.hitstop -= dt; dt *= 0.15; }
   animateRoom(getRoom(), T, dt, camera);
+  updateModels(dt);
   if (S.mode === 'playing') {
     updatePlayer(dt);
     if (S.zone === 'town') {

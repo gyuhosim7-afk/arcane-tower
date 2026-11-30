@@ -4,11 +4,17 @@ import * as THREE from '../vendor/three/three.module.js';
 
 const VS = `
   #include <common>
+  #include <skinning_pars_vertex>
   #include <fog_pars_vertex>
   varying vec3 vN; varying vec3 vV;
   void main() {
-    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-    vN = normalize(normalMatrix * normal);
+    #include <beginnormal_vertex>
+    #include <skinbase_vertex>
+    #include <skinnormal_vertex>
+    #include <begin_vertex>
+    #include <skinning_vertex>
+    vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
+    vN = normalize(normalMatrix * objectNormal);
     vV = normalize(-mvPosition.xyz);
     gl_Position = projectionMatrix * mvPosition;
     #include <fog_vertex>
@@ -51,10 +57,18 @@ export function toonMat(hex, o = {}) {
 // 외곽선: 법선 방향으로 살짝 부풀린 뒷면을 검게 그린다 (inverted hull)
 const OVS = `
   #include <common>
+  #include <skinning_pars_vertex>
   #include <fog_pars_vertex>
   uniform float thick;
   void main() {
-    vec4 mvPosition = modelViewMatrix * vec4(position + normal * thick, 1.0);
+    #include <beginnormal_vertex>
+    #include <skinbase_vertex>
+    #include <skinnormal_vertex>
+    #include <begin_vertex>
+    #include <skinning_vertex>
+    vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
+    // 화면(카메라) 공간에서 일정한 두께로 부풀린다 — 모델 크기 단위와 상관없이 같은 굵기
+    mvPosition.xyz += normalize(normalMatrix * objectNormal) * thick;
     gl_Position = projectionMatrix * mvPosition;
     #include <fog_vertex>
   }`;
@@ -65,6 +79,14 @@ const OFS = `
   void main() { gl_FragColor = vec4(color, 1.0);
     #include <fog_fragment>
   }`;
+function outlineMat(thick, hex) {
+  return new THREE.ShaderMaterial({
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+      thick: { value: thick }, color: { value: new THREE.Color(hex) },
+    }]),
+    vertexShader: OVS, fragmentShader: OFS, side: THREE.BackSide, fog: true,
+  });
+}
 export function outlineOf(mesh, thick = 0.035, hex = 0x120c1c) {
   const m = new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
@@ -194,4 +216,111 @@ export function createToonSlime(opts = {}) {
   root.userData.toon = true;
   root.userData.body = body;
   return root;
+}
+
+
+// ---------- 무료 공개 모델(glb) 불러오기 ----------
+// Quaternius "Ultimate Monsters" (CC0) 슬라임. 원래 재질 색을 그대로 툰 재질로 바꾸고 외곽선을 입힌다.
+const MODELS = {};
+const MIXERS = new Set();
+export async function preloadModels(base) {
+  try {
+    const [{ GLTFLoader }, SU] = await Promise.all([
+      import('../vendor/three/addons/GLTFLoader.js'),
+      import('../vendor/three/addons/SkeletonUtils.js'),
+    ]);
+    MODELS.clone = SU.clone;
+    const gl = await new GLTFLoader().loadAsync(base + 'assets/models/slime.glb');
+    MODELS.slime = gl;
+  } catch (err) {
+    console.warn('[models] glb 불러오기 실패 — 직접 만든 모델로 대체', err);
+  }
+}
+export function hasModel(key) { return !!MODELS[key]; }
+
+// 슬라임 색 (원본은 분홍) — 2D 원작처럼 초록으로 칠한다
+const SLIME_RECOLOR = { Pink_Main: 0x6ad66f, Pink_Secondary: 0x3f9f4e, Eye_White: 0xffffff, Eye_Black: 0x1a1326 };
+
+export function createModelSlime(opts = {}) {
+  const src = MODELS.slime;
+  const root = new THREE.Group();
+  const inner = MODELS.clone(src.scene);
+  // 높이 맞추기 (기존 슬라임과 비슷한 크기)
+  inner.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(inner);
+  const h = box.max.y - box.min.y || 1;
+  const k = (opts.height ?? 1.8) / h;
+  inner.scale.multiplyScalar(k);
+  inner.position.y -= box.min.y * k;
+  root.add(inner);
+
+  const mats = [];
+  const meshes = [];
+  inner.traverse(o => { if (o.isMesh) meshes.push(o); });
+  for (const o of meshes) {
+    const list = Array.isArray(o.material) ? o.material : [o.material];
+    const repl = list.map(m => {
+      const hex = SLIME_RECOLOR[m.name] ?? (m.color ? m.color.getHex() : 0xffffff);
+      const dark = m.name === 'Eye_Black';
+      const tm = toonMat(hex, dark ? { rim: 0 } : { rim: 0.4, shade: new THREE.Color(hex).multiplyScalar(0.7).getHex(), deep: new THREE.Color(hex).multiplyScalar(0.45).getHex() });
+      if (!m.name.startsWith('Eye')) mats.push(tm);
+      return tm;
+    });
+    o.material = Array.isArray(o.material) ? repl : repl[0];
+    o.frustumCulled = false;
+    // 외곽선 (눈 같은 작은 부품은 빼고 몸통만)
+    if (!list.every(m => m.name.startsWith('Eye'))) {
+      const th = 0.035;
+      const om = outlineMat(th, 0x120c1c);
+      const ol = o.isSkinnedMesh ? new THREE.SkinnedMesh(o.geometry, om) : new THREE.Mesh(o.geometry, om);
+      if (o.isSkinnedMesh) ol.bind(o.skeleton, o.bindMatrix);
+      ol.frustumCulled = false;
+      ol.position.copy(o.position); ol.quaternion.copy(o.quaternion); ol.scale.copy(o.scale);
+      o.parent.add(ol);
+    }
+  }
+
+  // 애니메이션 (걷기·물기·피격·죽음)
+  const mixer = new THREE.AnimationMixer(inner);
+  const acts = {};
+  for (const clip of src.animations) {
+    const name = clip.name.split('|').pop();
+    acts[name] = mixer.clipAction(clip);
+  }
+  let cur = null;
+  const play = (name, once = false) => {
+    const a = acts[name];
+    if (!a || a === cur && !once) return;
+    if (once) { a.reset(); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
+    a.enabled = true;
+    if (cur && cur !== a) a.crossFadeFrom(cur, 0.15, false);
+    a.play();
+    cur = a;
+  };
+  play('Walk');
+  root.userData.mixer = mixer;
+  root.userData.play = play;
+  root.userData.acts = acts;
+  MIXERS.add(root);
+
+  const sh = new THREE.Mesh(
+    new THREE.CircleGeometry(0.95, 24),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false }),
+  );
+  sh.rotation.x = -Math.PI / 2; sh.position.y = 0.02;
+  root.add(sh);
+
+  root.userData.pixelMat = flashHandle(mats);
+  root.userData.toon = true;
+  root.userData.model = true;
+  return root;
+}
+
+// 매 프레임: 화면에 보이는 모델만 애니메이션을 돌린다
+export function updateModels(dt) {
+  for (const r of MIXERS) {
+    let vis = r.visible && !!r.parent;
+    for (let p = r.parent; vis && p; p = p.parent) if (!p.visible) vis = false;
+    if (vis) r.userData.mixer.update(dt);
+  }
 }

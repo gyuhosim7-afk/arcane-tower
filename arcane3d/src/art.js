@@ -1,6 +1,6 @@
 // Low-poly art factory: meshes, tower room, particles, telegraphs.
 import * as THREE from '../vendor/three/three.module.js';
-import { createToonSlime } from './toon.js';
+import { createToonSlime, createModelSlime, hasModel, updateModels } from './toon.js';
 import { makeSpriteObject, ENEMY_SPRITES, BOSS_SPRITES, DEEP_BOSS_SPRITES, hoodPal, R } from './pixels.js';
 export { faceCamera } from './pixels.js';
 
@@ -269,7 +269,7 @@ export function tintHero(g, robeHex, trimHex) {
 export function createEnemyMesh(type) {
   if (type === 'slime') {
     // 툰 셰이딩 3D 모델 (픽셀 대신)
-    const g = createToonSlime();
+    const g = hasModel('slime') ? createModelSlime() : createToonSlime();
     g.userData.baseY = 0; g.userData.fly = false;
     const hg = glowSprite(0xffffff, 1.6);
     hg.position.y = 0.8; hg.material.opacity = 0; g.add(hg);
@@ -1022,3 +1022,4 @@ export function disposeObject(obj) {
     if (o.material && !o.material.userData?.shared) o.material.dispose?.();
   });
 }
+export { updateModels };

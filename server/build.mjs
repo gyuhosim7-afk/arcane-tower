@@ -72,7 +72,7 @@ if (existsSync(modernDir)) {
     for (const f of readdirSync(srcDir)) {
       if (!f.endsWith(".js")) continue;
       const code = readFileSync(join(srcDir, f), "utf8")
-        .replace(/(['"])(\.{1,2}\/[^'"\n]+?\.js)\1/g, `$1$2?v=${ver}$1`);
+        .replace(/(['"])(\.{1,2}\/(?!vendor\/)[^'"\n]+?\.js)\1/g, `$1$2?v=${ver}$1`); // vendor(three)는 주소를 그대로 둬서 한 벌만 쓰게 한다
       const ob = JsOb.obfuscate(code, {
         compact: true, target: "browser", renameGlobals: false,
         identifierNamesGenerator: "hexadecimal",
