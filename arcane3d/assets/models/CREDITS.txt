@@ -1,2 +1,4 @@
-캐릭터 모델: "Ultimate Animated Character Pack" by Quaternius (quaternius.com), CC0 1.0 (Public Domain).
-게임용으로 애니메이션을 줄이고 압축(meshopt)했으며, 게임 안에서 다크 판타지 셰이더로 다시 칠한다.
+캐릭터 모델 (모두 CC0 1.0, 무료 공개):
+- Wizard.glb, Knight_Male.glb: "Ultimate Animated Character Pack" by Quaternius (quaternius.com)
+- KK_*.glb: "KayKit Character Pack - Adventurers / Skeletons" by Kay Lousberg (kaylousberg.com)
+게임용으로 애니메이션을 줄이고 압축(meshopt)했으며, 게임 안에서 셰이더로 다시 칠한다.

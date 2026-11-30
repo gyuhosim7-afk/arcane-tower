@@ -139,13 +139,17 @@ export function buildTown(scene) {
   ];
   for (const s of spots) {
     const def = NPC_DEFS[s.key];
+    // 우리 편 NPC는 밝고 귀여운 KayKit 모델 (원래 색 그대로)
     const NPC_MODEL = {
-      eldrin: ['wizard', { tint: 0x3a4a8a, tintK: 0.3 }], luna: ['witch', { tint: 0x2a6a5a, tintK: 0.3 }],
-      thorgan: ['viking', {}], quest: ['ninja', {}], raon: ['elf', {}],
+      eldrin: ['kkMage', { hide: ['Spellbook', '1H_Wand'] }],
+      luna: ['kkRogueHooded', { hide: ['Crossbow', 'Knife', 'Throwable'] }],
+      thorgan: ['kkBarbarian', { hide: ['Mug', '2H_Axe', '1H_Axe_Offhand', 'Barbarian_Round_Shield'] }],
+      quest: ['kkRogue', { hide: ['Crossbow', 'Throwable', 'Knife_Offhand'] }],
+      raon: ['kkKnight', { hide: ['2H_Sword', '1H_Sword_Offhand', 'Badge_Shield', 'Rectangle_Shield', 'Spike_Shield'] }],
     };
     const nm = NPC_MODEL[s.key];
     const ng = nm && hasModel(nm[0])
-      ? makeModel(nm[0], { height: 2.15, dark: 1.15, rim: 0xffa060, shadow: false, anim: 'idle', ...nm[1] })
+      ? makeModel(nm[0], { height: 2.0, bright: true, shadow: false, anim: 'idle', ...nm[1] })
       : makeSpriteObject(def.rows(), def.map, def.h, { glow: 0.2, shadow: false, dark: 1.15 });
     const wrap = new THREE.Group();
     wrap.add(ng);

@@ -36,11 +36,13 @@ export const pwOk = (p) => p.length >= 8 && /[a-zA-Z]/.test(p) && /[0-9]/.test(p
 // ---------------------------------------------------------------- API
 export function api(path, body = {}) {
   const payload = Object.assign({ token: Session.auth && Session.auth.token }, body);
+  const body2 = JSON.stringify(payload);
   return fetch(API_URL + path, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(payload),
-    keepalive: path === 'save',
+    body: body2,
+    // 창을 닫는 순간에도 저장 요청이 끝까지 가도록 (브라우저 한도 64KB 안일 때만)
+    keepalive: (path === 'save' || path === 'save3d') && body2.length < 60000,
   })
     .then((r) => r.json())
     .catch(() => ({ err: 'net' }));
@@ -110,14 +112,14 @@ const SLOT_OK = new Set(['staff', 'robe', 'ring', 'shoes']);
 
 export function itemToServer(it) {
   if (!it || !SLOT_OK.has(it.slot)) return null;
-  const r = Math.max(0, Math.min(5, it.rarity | 0));
+  const r = Math.max(0, Math.min(6, it.rarity | 0));
   // 서버는 일반 아이템을 최대 전설(4)까지만 허용한다. 파괴 방지용으로 5는 내보내지 않고,
   // 신화 아이템은 신화 전용 필드(my)가 있을 때만 5로 넘긴다.
   const out = {
     slot: it.slot,
     r: it.my ? r : Math.min(4, r),
     il: Math.max(1, Math.min(200, it.level | 0)),
-    up: Math.max(0, Math.min(15, it.up || 0)),
+    up: it.my ? 0 : Math.max(0, Math.min(15, it.up || 0)), // 서버 규칙: 신화·유니크는 강화 0
     v: 0,
     id: it.id,
     a: {
@@ -269,7 +271,7 @@ export async function pushSave(S, force = false) {
   if (r.ok) { CLOUD.fail = 0; Session.hasChar = true; return r; }
   CLOUD.dirty = true;
   if (r.err === 'session') { CLOUD.dead = true; clearAuth(); }
-  else if (r.err === 'bad') CLOUD.lastWhy = r.why || '비정상 데이터';
+  else if (r.err === 'bad') { CLOUD.lastWhy = r.why || '비정상 데이터'; CLOUD.badAt = Date.now(); }
   else CLOUD.fail++;
   return r;
 }

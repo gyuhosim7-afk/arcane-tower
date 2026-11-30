@@ -4007,6 +4007,44 @@ $('bOut').onclick = async () => {
 // 저장: 15초마다 + 창 닫을 때 (2D와 같은 주기)
 setInterval(() => { if (S.mode === 'playing' || S.mode === 'paused') pushSave(S); }, 15000);
 addEventListener('beforeunload', () => { if (S.mode !== 'title') pushSave(S, true); });
+// 휴대폰·아이패드는 창을 닫을 때 beforeunload가 안 올 때가 많다 → 화면이 가려질 때 바로 저장
+document.addEventListener('visibilitychange', () => { if (document.hidden && S.mode !== 'title') pushSave(S, true); });
+addEventListener('pagehide', () => { if (S.mode !== 'title') pushSave(S, true); });
+
+// 저장이 멈췄을 때(다른 기기에서 로그인 · 서버가 거부) 화면에 크게 알린다
+(() => {
+  const bar = document.createElement('div');
+  bar.id = 'saveWarn';
+  bar.style.cssText = 'position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:60;display:none;'
+    + 'background:#3a0d14;border:2px solid #ff6a7a;color:#fff;padding:8px 12px;border-radius:10px;font-size:13px;'
+    + 'box-shadow:0 4px 18px rgba(0,0,0,.6);max-width:92vw;text-align:center';
+  document.body.appendChild(bar);
+  let shownWhy = '';
+  const relogin = async () => {
+    const nick = (Session.auth && Session.auth.name) || $('auU').value || '';
+    const pw = prompt(`저장을 다시 켜려면 비밀번호를 입력하세요 (${nick})`);
+    if (!pw) return;
+    const r = await login(nick, pw);
+    if (!r.ok) { toast(r.err === 'net' ? '서버에 연결할 수 없어요' : (r.err || '로그인 실패'), 2200); return; }
+    // 지금 하던 진행을 그대로 서버에 올린다 (서버의 옛 저장으로 되돌리지 않는다)
+    revive(); Session.hasChar = true; markDirty();
+    const s2 = await pushSave(S, true);
+    toast(s2 && s2.ok ? '저장이 다시 켜졌어요' : '저장 실패 — 잠시 뒤 다시 시도돼요', 2200);
+    bar.style.display = 'none';
+  };
+  setInterval(() => {
+    if (S.mode === 'title') { bar.style.display = 'none'; return; }
+    if (isDead()) {
+      bar.innerHTML = '⚠ 다른 곳에서 로그인해서 이 화면의 저장이 멈췄어요 <button id="saveRe" style="margin-left:8px;padding:4px 10px;border-radius:8px;border:1px solid #fff;background:#7a1c2a;color:#fff;font:inherit">다시 로그인</button>';
+      bar.style.display = 'block';
+      $('saveRe').onclick = relogin;
+    } else if (cloud.lastWhy && Date.now() - (cloud.badAt || 0) < 20000) {
+      if (shownWhy !== cloud.lastWhy) { shownWhy = cloud.lastWhy; console.warn('[save] 서버 거부:', cloud.lastWhy); }
+      bar.textContent = '⚠ 서버가 저장을 거부했어요: ' + cloud.lastWhy;
+      bar.style.display = 'block';
+    } else bar.style.display = 'none';
+  }, 1500);
+})();
 
 async function bootAccount() {
   // 테스트/자동 실행(?play, ?selftest)은 계정 없이 로컬로 돈다

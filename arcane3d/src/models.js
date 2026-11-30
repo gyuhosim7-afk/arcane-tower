@@ -7,8 +7,10 @@ const LIVE = new Set();   // 애니메이션을 돌릴 모델들
 
 export const MODEL_FILES = {
   // Quaternius Ultimate Animated Character Pack (CC0)
-  wizard: 'Wizard.glb', witch: 'Witch.glb', viking: 'Viking_Male.glb', qknight: 'Knight_Male.glb',
-  elf: 'Elf.glb', ninja: 'Ninja_Female.glb',
+  wizard: 'Wizard.glb', qknight: 'Knight_Male.glb',
+  // KayKit Adventurers (CC0) — 마을 NPC용 밝고 귀여운 모델
+  kkMage: 'KK_Mage.glb', kkRogueHooded: 'KK_Rogue_Hooded.glb', kkBarbarian: 'KK_Barbarian.glb', kkRogue: 'KK_Rogue.glb', kkKnight: 'KK_Knight.glb',
+  kkSkelWarrior: 'KK_Skeleton_Warrior.glb', kkSkelMage: 'KK_Skeleton_Mage.glb',
 };
 
 export async function loadModels(base) {
@@ -56,7 +58,7 @@ const FS = `
   #include <common>
   #include <fog_pars_fragment>
   uniform sampler2D map; uniform float hasMap; uniform vec3 baseCol; uniform vec3 color; uniform vec3 tint; uniform float tintK;
-  uniform vec3 rimColor; uniform float uDark; uniform vec3 glowCol; uniform float glowK;
+  uniform vec3 rimColor; uniform float uDark; uniform vec3 glowCol; uniform float glowK; uniform float uBright;
   varying vec3 vN; varying vec3 vV; varying vec2 vUv2; varying vec3 vW;
   void main() {
     vec3 base = hasMap > 0.5 ? texture2D(map, vUv2).rgb : baseCol;
@@ -75,6 +77,8 @@ const FS = `
     float fr = 1.0 - max(dot(nn, normalize(vV)), 0.0);
     c += rimColor * smoothstep(0.55, 0.9, fr) * (1.0 - max(d, 0.0)) * 0.7;
     c += glowCol * glowK;
+    // 우리 편(NPC)은 원래 색 그대로 밝게
+    if (uBright > 0.5) c = base * color * mix(0.78, 1.12, smoothstep(-0.4, 0.65, d)) + vec3(1.0, 0.85, 0.6) * smoothstep(0.6, 0.95, fr) * 0.18;
     gl_FragColor = vec4(c, 1.0);
     #include <colorspace_fragment>
     #include <fog_fragment>
@@ -86,6 +90,7 @@ function grimMat(src, o) {
       tint: { value: new THREE.Color(o.tint ?? 0xffffff) }, tintK: { value: o.tint != null ? (o.tintK ?? 0.55) : 0 },
       rimColor: { value: new THREE.Color(o.rim ?? 0xff3a1a) }, uDark: { value: o.dark ?? 0.85 },
       glowCol: { value: new THREE.Color(o.glow ?? 0x000000) }, glowK: { value: o.glow != null ? (o.glowK ?? 1) : 0 },
+      uBright: { value: o.bright ? 1 : 0 },
     }]),
     vertexShader: VS, fragmentShader: FS, fog: true,
   });

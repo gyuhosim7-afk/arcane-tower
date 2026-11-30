@@ -272,6 +272,18 @@ export function tintHero(g, robeHex, trimHex) {
 
 // ---------- pixel enemies (원작 2D 도트를 3D로 세운다) ----------
 export function createEnemyMesh(type) {
+  // 해골 전사 · 해골 마법사 (KayKit 모델)
+  const KK_ENEMY = {
+    skeleton: ['kkSkelWarrior', { height: 2.0, anim: 'walk', eyeGlow: 0xff5a10 }],
+    abyssalArcanist: ['kkSkelMage', { height: 2.3, anim: 'walk', tint: 0x7a3aff, tintK: 0.35, eyeGlow: 0xc94cff, rim: 0x9a3aff }],
+  };
+  if (KK_ENEMY[type] && hasModel(KK_ENEMY[type][0])) {
+    const g = makeModel(KK_ENEMY[type][0], KK_ENEMY[type][1]);
+    g.userData.baseY = 0; g.userData.fly = false;
+    const hg = glowSprite(0xffffff, 1.6); hg.position.y = 1.0; hg.material.opacity = 0; g.add(hg);
+    g.userData.hitGlow = hg;
+    return g;
+  }
   if (type === 'slime' || type === 'bat' || type === 'skeleton') {
     // 디아블로풍 3D 모델 (픽셀 대신)
     const g = type === 'bat' ? createDarkBat() : type === 'skeleton' ? createDarkSkeleton() : createDarkSlime();
