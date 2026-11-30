@@ -232,8 +232,8 @@ let heroSprite = null;
 export function createPlayer() {
   const g = new THREE.Group();
   const pal = hoodPal(['#6c4c8e', '#44306c', '#22163a', '#d070ff'], '#c9a6ff');
-  heroSprite = hasModel('wizard')
-    ? makeModel('wizard', { height: 2.15, tint: 0x6c4c8e, tintK: 0.3, dark: 1.2, rim: 0xb98cff, shadow: false, anim: 'idle' })
+  heroSprite = hasModel('kkMage')
+    ? makeModel('kkMage', { height: 2.1, bright: true, shadow: false, anim: 'idle', hide: ['Spellbook', '1H_Wand'] })
     : makeSpriteObject(R.hood, pal, 2.3, { glow: 0.18, shadow: false, dark: 1.9 });
   g.add(heroSprite);
 
@@ -265,21 +265,27 @@ export function createPlayer() {
 export function tintHero(g, robeHex, trimHex) {
   if (!heroSprite) return;
   const m = heroSprite.userData.pixelMat;
-  if (m && heroSprite.userData.model) m.color.set(robeHex);
+  if (m && heroSprite.userData.model) { /* 귀여운 모델은 원래 색 그대로 둔다 */ }
   else if (m) m.color.set(new THREE.Color(0xffffff).lerp(new THREE.Color(robeHex), 0.35));
   g.userData.orbGlow.material.color.set(trimHex);
 }
 
 // ---------- pixel enemies (원작 2D 도트를 3D로 세운다) ----------
 export function createEnemyMesh(type) {
-  // 해골 전사 · 해골 마법사 (KayKit 모델)
+  // 귀여운 무료 모델 (KayKit 해골 · Quaternius Ultimate Monsters, 모두 CC0)
+  const M = { sat: 0.8, dark: 1.0, anim: 'walk' };
   const KK_ENEMY = {
+    slime: ['umBlob', { ...M, height: 1.4 }],
+    bat: ['umSquidle', { ...M, height: 1.5 }],
     skeleton: ['kkSkelWarrior', { height: 2.0, anim: 'walk', eyeGlow: 0xff5a10 }],
+    wraith: ['umGhost', { ...M, height: 2.0 }],
+    riftfang: ['umDino', { ...M, height: 1.9, tint: 0x8a3aff, tintK: 0.35 }],
     abyssalArcanist: ['kkSkelMage', { height: 2.3, anim: 'walk', tint: 0x7a3aff, tintK: 0.35, eyeGlow: 0xc94cff, rim: 0x9a3aff }],
+    obsidianGuard: ['umTribal', { ...M, height: 2.5, tint: 0x3a2a5a, tintK: 0.45, rim: 0xff5a7a }],
   };
   if (KK_ENEMY[type] && hasModel(KK_ENEMY[type][0])) {
     const g = makeModel(KK_ENEMY[type][0], KK_ENEMY[type][1]);
-    g.userData.baseY = 0; g.userData.fly = false;
+    g.userData.baseY = 0; g.userData.fly = !!ENEMY_SPRITES[type]?.fly;
     const hg = glowSprite(0xffffff, 1.6); hg.position.y = 1.0; hg.material.opacity = 0; g.add(hg);
     g.userData.hitGlow = hg;
     return g;
@@ -333,7 +339,16 @@ export function createBossMesh(tier = 0) {
     () => createDarkWisp({ color: 0xffe36e, dark: 0x2a0a4a }),
     () => createDarkGolem({ color: 0x2a1a14, glow: 0xff7a1a, spikes: true }),
   ];
-  const g = fitHeight(MAKERS[tier % 5](), spec.h || 4.4);
+  const BOSS_MODEL = [
+    ['kkSkelWarrior', { eyeGlow: 0xff3a10, tint: 0xd8c8a0, tintK: 0.15 }],
+    ['umDemon', { sat: 0.85, dark: 1.0 }],
+    ['umYeti', { sat: 0.85, dark: 1.0 }],
+    ['umGolem', { sat: 0.85, dark: 1.05, tint: 0xffe36e, tintK: 0.3 }],
+    ['umTribal', { sat: 0.85, dark: 1.0, tint: 0xff7a1a, tintK: 0.25 }],
+  ][tier % 5];
+  const g = hasModel(BOSS_MODEL[0])
+    ? makeModel(BOSS_MODEL[0], { height: spec.h || 4.4, anim: 'walk', ...BOSS_MODEL[1] })
+    : fitHeight(MAKERS[tier % 5](), spec.h || 4.4);
   const color = [0x8f7bff, 0xff6a3d, 0x5fc8ff, 0xffe36e, 0x9bd45e][tier % 5];
   const glow = glowSprite(color, 4.5); glow.material.opacity = 0.4; glow.position.y = (spec.h || 4.4) * 0.5; g.add(glow);
   const light = new THREE.PointLight(color, 12, 18, 2); light.position.y = (spec.h || 4.4) * 0.6; g.add(light);
@@ -344,8 +359,12 @@ export function createBossMesh(tier = 0) {
 export function createDeepBossMesh(key) {
   const spec = DEEP_BOSS_SPRITES[key] || DEEP_BOSS_SPRITES.dreadMarshal;
   const MODEL_BOSS = {
-    dreadMarshal: ['qknight', { tint: 0x3a2050, tintK: 0.55, dark: 0.7, rim: 0xc94cff }],
-    underdeepLord: ['wizard', { tint: 0x5a1020, tintK: 0.55, dark: 0.7, rim: 0xff3a3a }],
+    dreadMarshal: ['kkKnight', { tint: 0x3a2050, tintK: 0.5, dark: 0.85, rim: 0xc94cff, hide: ['2H_Sword', '1H_Sword_Offhand', 'Badge_Shield', 'Rectangle_Shield', 'Round_Shield'] }],
+    voidTyrant: ['umImp', { sat: 0.8, tint: 0x7a2aff, tintK: 0.45, rim: 0xc94cff }],
+    underdeepGatekeeper: ['umOrcSkull', { sat: 0.8, tint: 0x8a1a3a, tintK: 0.35, rim: 0xff3a6a }],
+    underdeepCore: ['umDragon', { sat: 0.85, tint: 0x6a1a8a, tintK: 0.35, rim: 0xff3a6a }],
+    underdeepLord: ['kkSkelMage', { tint: 0xff3a3a, tintK: 0.3, eyeGlow: 0xff2a2a, rim: 0xff3a3a }],
+    underdeepOrigin: ['umDemon', { sat: 0.85, tint: 0xffc84a, tintK: 0.35, rim: 0xffd84a }],
   };
   const DEEP_MAKERS = {
     voidTyrant: () => createDarkDemon({ color: 0x2a1036, glow: 0xc94cff, wing: 0x2a0a3a, eye: 0xff7ad9 }),

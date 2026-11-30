@@ -348,12 +348,12 @@ body.touch #skills{display:none}
 input,textarea,select{font-size:16px !important}
 html,body{position:fixed;inset:0;width:100%;touch-action:manipulation}
 /* 다크 판타지 색보정: 채도 낮추고 대비 올리고 가장자리 어둡게 */
-#cv{filter:sepia(.35) saturate(.85) contrast(1.15) brightness(.9) hue-rotate(-8deg)}
-#grade{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 55%,rgba(0,0,0,0) 45%,rgba(10,2,2,.55) 80%,rgba(0,0,0,.85) 100%)}
+#cv{filter:contrast(1.06) saturate(1.05)}
+#grade{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 55%,rgba(0,0,0,0) 55%,rgba(6,2,10,.35) 85%,rgba(0,0,0,.6) 100%)}
 </style>
 </head>
 <body>
-<script>window.AT3D_VER=17;</script>
+<script>window.AT3D_VER=18;</script>
 <script>
 // 키보드가 닫히거나 화면이 돌아가면 밀려난 화면을 제자리로 되돌린다 (iOS 사파리)
 (function(){

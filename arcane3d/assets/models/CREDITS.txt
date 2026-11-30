@@ -1,4 +1,4 @@
-캐릭터 모델 (모두 CC0 1.0, 무료 공개):
-- Wizard.glb, Knight_Male.glb: "Ultimate Animated Character Pack" by Quaternius (quaternius.com)
+캐릭터·몬스터 모델 (모두 CC0 1.0, 무료 공개):
 - KK_*.glb: "KayKit Character Pack - Adventurers / Skeletons" by Kay Lousberg (kaylousberg.com)
+- UM_*.glb: "Ultimate Monsters" by Quaternius (quaternius.com)
 게임용으로 애니메이션을 줄이고 압축(meshopt)했으며, 게임 안에서 셰이더로 다시 칠한다.

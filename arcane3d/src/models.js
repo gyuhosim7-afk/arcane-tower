@@ -6,11 +6,13 @@ let cloneFn = null;
 const LIVE = new Set();   // 애니메이션을 돌릴 모델들
 
 export const MODEL_FILES = {
-  // Quaternius Ultimate Animated Character Pack (CC0)
-  wizard: 'Wizard.glb', qknight: 'Knight_Male.glb',
   // KayKit Adventurers (CC0) — 마을 NPC용 밝고 귀여운 모델
   kkMage: 'KK_Mage.glb', kkRogueHooded: 'KK_Rogue_Hooded.glb', kkBarbarian: 'KK_Barbarian.glb', kkRogue: 'KK_Rogue.glb', kkKnight: 'KK_Knight.glb',
   kkSkelWarrior: 'KK_Skeleton_Warrior.glb', kkSkelMage: 'KK_Skeleton_Mage.glb',
+  // Quaternius Ultimate Monsters (CC0) — KayKit와 같은 귀여운 몬스터
+  umBlob: 'UM_Blob_GreenBlob.glb', umImp: 'UM_Flying_Demon.glb',
+  umSquidle: 'UM_Flying_Squidle.glb', umGhost: 'UM_Flying_Ghost.glb', umDino: 'UM_Big_Dino.glb', umGolem: 'UM_Flying_Goleling_Evolved.glb',
+  umDemon: 'UM_Big_Demon.glb', umYeti: 'UM_Big_Yeti.glb', umOrcSkull: 'UM_Big_Orc_Skull.glb', umDragon: 'UM_Flying_Dragon_Evolved.glb', umTribal: 'UM_Big_Tribal.glb',
 };
 
 export async function loadModels(base) {
@@ -58,13 +60,13 @@ const FS = `
   #include <common>
   #include <fog_pars_fragment>
   uniform sampler2D map; uniform float hasMap; uniform vec3 baseCol; uniform vec3 color; uniform vec3 tint; uniform float tintK;
-  uniform vec3 rimColor; uniform float uDark; uniform vec3 glowCol; uniform float glowK; uniform float uBright;
+  uniform vec3 rimColor; uniform float uDark; uniform vec3 glowCol; uniform float glowK; uniform float uBright; uniform float uSat;
   varying vec3 vN; varying vec3 vV; varying vec2 vUv2; varying vec3 vW;
   void main() {
     vec3 base = hasMap > 0.5 ? texture2D(map, vUv2).rgb : baseCol;
     float lum = dot(base, vec3(0.299, 0.587, 0.114));
     // 색을 빼고 어둡게, 원하는 색조(tint)를 입힌다
-    vec3 grim = mix(vec3(lum), base, 0.45);
+    vec3 grim = mix(vec3(lum), base, uSat);
     grim = mix(grim, lum * tint * 1.6, tintK);
     grim *= uDark * color;
     // 거친 얼룩
@@ -90,7 +92,7 @@ function grimMat(src, o) {
       tint: { value: new THREE.Color(o.tint ?? 0xffffff) }, tintK: { value: o.tint != null ? (o.tintK ?? 0.55) : 0 },
       rimColor: { value: new THREE.Color(o.rim ?? 0xff3a1a) }, uDark: { value: o.dark ?? 0.85 },
       glowCol: { value: new THREE.Color(o.glow ?? 0x000000) }, glowK: { value: o.glow != null ? (o.glowK ?? 1) : 0 },
-      uBright: { value: o.bright ? 1 : 0 },
+      uBright: { value: o.bright ? 1 : 0 }, uSat: { value: o.sat ?? 0.45 },
     }]),
     vertexShader: VS, fragmentShader: FS, fog: true,
   });
@@ -113,8 +115,9 @@ function flashHandle(mats) {
 
 // 애니메이션 이름 → KayKit 이름
 const ANIM = {
-  idle: ['Idle'], walk: ['Walking_A', 'Walk'], run: ['Running_A', 'Run'], attack: ['1H_Melee_Attack_Chop', 'SwordSlash'],
-  hit: ['Hit_A', 'RecieveHit'], death: ['Death_A', 'Death'], cast: ['Spellcast_Shoot', 'Shoot_OneHanded'],
+  idle: ['Idle', 'Flying_Idle'], walk: ['Walking_A', 'Walk', 'Fast_Flying', 'Flying_Idle'], run: ['Running_A', 'Run', 'Fast_Flying', 'Walk'],
+  attack: ['1H_Melee_Attack_Chop', 'SwordSlash', 'Bite_Front', 'Punch', 'Headbutt'],
+  hit: ['Hit_A', 'RecieveHit', 'HitRecieve', 'HitReact'], death: ['Death_A', 'Death'], cast: ['Spellcast_Shoot', 'Shoot_OneHanded', 'Punch'],
 };
 
 /**
@@ -152,7 +155,7 @@ export function makeModel(key, opts = {}) {
     o.castShadow = true;
     const nm = o.name || '';
     const conv = (sm) => {
-      const isEye = /Eyes/.test(nm) || /Eye/.test(sm.name || '');
+      const isEye = /Eyes/.test(nm); // KayKit 해골의 눈만 빛나게
       const m = grimMat(sm, isEye ? { ...opts, glow: opts.eyeGlow ?? 0xff4a1a, glowK: 1.6, dark: 1 } : opts);
       mats.push(m);
       return m;

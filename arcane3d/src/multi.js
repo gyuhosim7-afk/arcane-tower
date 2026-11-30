@@ -195,8 +195,8 @@ export function update(dt) {
 function makeAvatar(o) {
   const g = new THREE.Group();
   const pal = HERO_PAL[o.el] || HERO_PAL.dark;
-  const sp = hasModel('wizard')
-    ? makeModel('wizard', { height: 2.15, tint: new THREE.Color(pal[0]).getHex(), tintK: 0.4, dark: 1.15, rim: 0xb98cff, anim: 'idle' })
+  const sp = hasModel('kkMage')
+    ? makeModel('kkMage', { height: 2.1, bright: true, anim: 'idle', hide: ['Spellbook', '1H_Wand'] })
     : makeSpriteObject(R.hood, hoodPal(pal, '#c9a6ff'), 2.3, { glow: 0.16, shadow: true, dark: 1.15 });
   g.add(sp);
   const ring = new THREE.Mesh(

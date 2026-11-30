@@ -71,8 +71,8 @@ export function attach(sc) {
 function makeOpponent(el, nick) {
   const grp = new THREE.Group();
   const pal = HERO_PAL[el] || HERO_PAL.dark;
-  const sp = hasModel('wizard')
-    ? makeModel('wizard', { height: 2.15, tint: new THREE.Color(pal[0]).getHex(), tintK: 0.4, dark: 1.15, rim: 0xff7a8a, anim: 'idle' })
+  const sp = hasModel('kkMage')
+    ? makeModel('kkMage', { height: 2.1, bright: true, anim: 'idle', hide: ['Spellbook', '1H_Wand'] })
     : makeSpriteObject(R.hood, hoodPal(pal, '#c9a6ff'), 2.3, { glow: 0.2, shadow: true, dark: 1.15 });
   grp.add(sp);
   const ring = new THREE.Mesh(
