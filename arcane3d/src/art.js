@@ -275,17 +275,18 @@ export function createEnemyMesh(type) {
   // 귀여운 무료 모델 (KayKit 해골 · Quaternius Ultimate Monsters, 모두 CC0)
   const M = { sat: 0.8, dark: 1.0, anim: 'walk' };
   const KK_ENEMY = {
-    slime: ['umBlob', { ...M, height: 1.4 }],
-    bat: ['umSquidle', { ...M, height: 1.5 }],
+    // 몹: KayKit 해골 4종 + Quaternius Bestiary(임프·퍼글린)
+    slime: ['kkSkelMinion', { height: 1.8, anim: 'walk', eyeGlow: 0xff5a10 }],
+    bat: ['beImp', { ...M, height: 1.9, clips: 'ual', variant: 1 }],
     skeleton: ['kkSkelWarrior', { height: 2.0, anim: 'walk', eyeGlow: 0xff5a10 }],
-    wraith: ['umGhost', { ...M, height: 2.0 }],
-    riftfang: ['umDino', { ...M, height: 1.9, tint: 0x8a3aff, tintK: 0.35 }],
+    wraith: ['kkSkelRogue', { height: 2.0, anim: 'walk', eyeGlow: 0x6affe8, rim: 0x3affd8 }],
+    riftfang: ['bePuglin', { ...M, height: 1.9, clips: 'ual', variant: 3 }],
     abyssalArcanist: ['kkSkelMage', { height: 2.3, anim: 'walk', tint: 0x7a3aff, tintK: 0.35, eyeGlow: 0xc94cff, rim: 0x9a3aff }],
-    obsidianGuard: ['umTribal', { ...M, height: 2.5, tint: 0x3a2a5a, tintK: 0.45, rim: 0xff5a7a }],
+    obsidianGuard: ['bePuglin', { ...M, height: 2.6, clips: 'ual', variant: 1, rim: 0xff5a7a }],
   };
   if (KK_ENEMY[type] && hasModel(KK_ENEMY[type][0])) {
     const g = makeModel(KK_ENEMY[type][0], KK_ENEMY[type][1]);
-    g.userData.baseY = 0; g.userData.fly = !!ENEMY_SPRITES[type]?.fly;
+    g.userData.baseY = 0; g.userData.fly = false; g.userData.ground = true; // 땅을 걷는 모델
     const hg = glowSprite(0xffffff, 1.6); hg.position.y = 1.0; hg.material.opacity = 0; g.add(hg);
     g.userData.hitGlow = hg;
     return g;

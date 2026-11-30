@@ -1,4 +1,6 @@
-캐릭터·몬스터 모델 (모두 CC0 1.0, 무료 공개):
-- KK_*.glb: "KayKit Character Pack - Adventurers / Skeletons" by Kay Lousberg (kaylousberg.com)
-- UM_*.glb: "Ultimate Monsters" by Quaternius (quaternius.com)
+캐릭터·몬스터 모델 (모두 무료 공개):
+- KK_*.glb: "KayKit Character Pack - Adventurers / Skeletons" by Kay Lousberg (kaylousberg.com) — CC0 1.0
+- UM_*.glb: "Ultimate Monsters" by Quaternius (quaternius.com) — CC0 1.0
+- BE_*.glb / BE_*.jpg: "Bestiary - Dungeon Monsters Kit" (무료 Standard판: Imp, Puglin) by Quaternius — 무료 사용 허용(QAL), 출처 표기 불필요
+- UAL_clips.glb: "Universal Animation Library" (Standard) by Quaternius — 임프·퍼글린 동작
 게임용으로 애니메이션을 줄이고 압축(meshopt)했으며, 게임 안에서 셰이더로 다시 칠한다.
