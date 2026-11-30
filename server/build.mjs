@@ -63,10 +63,16 @@ if (existsSync(modernDir)) {
   // 3D는 ES 모듈이라 import/export 이름(모듈 간 연결)은 유지하고 내부만 난독화한다.
   // vendor/의 three.js는 이미 최소화돼 있고 크므로 건드리지 않는다.
   const srcDir = join(outModern, "src");
+  // 캐시 섞임 방지: 모든 모듈 주소에 같은 버전(?v=AT3D_VER)을 붙여 옛 파일과 새 파일이 섞이지 않게 한다.
+  const idxPath = join(outModern, "index.html");
+  const idx = readFileSync(idxPath, "utf8");
+  const ver = (/AT3D_VER=(\d+)/.exec(idx) || [0, "0"])[1];
+  writeFileSync(idxPath, idx.replace(/src="\.\/src\/boot\.js"/, `src="./src/boot.js?v=${ver}"`));
   if (existsSync(srcDir)) {
     for (const f of readdirSync(srcDir)) {
       if (!f.endsWith(".js")) continue;
-      const code = readFileSync(join(srcDir, f), "utf8");
+      const code = readFileSync(join(srcDir, f), "utf8")
+        .replace(/(['"])(\.{1,2}\/[^'"\n]+?\.js)\1/g, `$1$2?v=${ver}$1`);
       const ob = JsOb.obfuscate(code, {
         compact: true, target: "browser", renameGlobals: false,
         identifierNamesGenerator: "hexadecimal",

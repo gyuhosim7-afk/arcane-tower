@@ -323,6 +323,7 @@ canvas.addEventListener('wheel', e => {
 
 // ---- mobile sticks
 function setupStick(el, vec, onEnd) {
+  if (!el) return; // 요소가 없어도 부팅이 멈추지 않게
   const knob = el.querySelector('i');
   const R = 46;
   let id = null, cx = 0, cy = 0;
@@ -350,7 +351,7 @@ setupStick($('stickL'), S.moveInput);
 
 // 오른쪽 패드 — 조준 스틱과 공격 버튼을 하나로 합쳤다.
 // 끌면 조준 방향이 바뀌고, 거의 안 움직인 채 떼면 공격이 나간다.
-{
+if ($('mAtk')) {
   const pad = $('mAtk');
   const knob = pad.querySelector('i');
   const R = 34;
