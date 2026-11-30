@@ -145,7 +145,7 @@ const S = {
   vel: new THREE.Vector3(),
   facing: 0, aim: 0,
   attackCd: 0, teleCd: 0, dashT: 0, invuln: 0, castT: 0,
-  cooldowns: {}, autoAim: true, boss: null, wave: 0,
+  cooldowns: {}, autoAim: false, boss: null, wave: 0,
   transition: 0, transitionMsg: '', portal: false,
   shake: 0, hitstop: 0, slowmo: 0,
   regenT: 0, walkT: 0,
@@ -297,10 +297,14 @@ addEventListener('pointermove', e => {
   if (e.pointerType === 'touch') return;
   mouseNDC.x = (e.clientX / innerWidth) * 2 - 1;
   mouseNDC.y = -(e.clientY / innerHeight) * 2 + 1;
+  if (view === 'third' && !rotating && (Math.abs(e.movementX) + Math.abs(e.movementY) > 2)) S.manualAimAt = performance.now();
   if (document.pointerLockElement === canvas) {
     // pointer lock: relative mouse motion turns the body
-    S.aim -= e.movementX * 0.0026;
-    fpPitch = clamp(fpPitch - e.movementY * 0.0022, -0.75, 0.72);
+    // 브라우저가 가끔 보내는 비정상 큰 이동값(화면 휙 돌아감)은 버린다
+    if (Math.abs(e.movementX) > 120 || Math.abs(e.movementY) > 120) return;
+    S.aim -= e.movementX * 0.0022;
+    fpPitch = clamp(fpPitch - e.movementY * 0.0019, -0.75, 0.72);
+    if (e.movementX || e.movementY) S.manualAimAt = performance.now();
     return;
   }
   if (rotating) {
@@ -309,6 +313,7 @@ addEventListener('pointermove', e => {
     if (view === 'first') {
       S.aim -= dx * 0.006;
       fpPitch = clamp(fpPitch - dy * 0.004, -0.75, 0.72);
+      S.manualAimAt = performance.now();
     } else {
       camYaw -= dx * 0.006;
       camPitch = clamp(camPitch + dy * 0.004, 0.16, 1.15);
@@ -398,11 +403,13 @@ canvas.addEventListener('pointerdown', e => {
 });
 canvas.addEventListener('pointermove', e => {
   if (e.pointerType !== 'touch' || !camTouch || camTouch.id !== e.pointerId) return;
-  const dx = e.clientX - camTouch.x, dy = e.clientY - camTouch.y;
+  let dx = e.clientX - camTouch.x, dy = e.clientY - camTouch.y;
   camTouch.x = e.clientX; camTouch.y = e.clientY;
+  if (Math.abs(dx) > 80 || Math.abs(dy) > 80) return; // 손가락 튐 무시
   if (view === 'first') {
-    S.aim -= dx * 0.007;
-    fpPitch = clamp(fpPitch - dy * 0.005, -0.75, 0.72);
+    S.aim -= dx * 0.005;
+    fpPitch = clamp(fpPitch - dy * 0.0036, -0.75, 0.72);
+    S.manualAimAt = performance.now();
   } else {
     camYaw -= dx * 0.007;
     camPitch = clamp(camPitch + dy * 0.005, 0.16, 1.15);
@@ -770,7 +777,7 @@ function nearestEnemy(maxDist = 26) {
 function toggleAutoAim() {
   S.autoAim = !S.autoAim;
   $('bAuto').classList.toggle('on', S.autoAim);
-  toast(S.autoAim ? '자동 조준 켜짐' : '자동 조준 꺼짐');
+  toast(S.autoAim ? '자동 공격 켜짐 (바라보는 방향)' : '자동 공격 꺼짐 (클릭해서 공격)');
 }
 
 function teleport() {
@@ -1853,16 +1860,13 @@ function updatePlayer(dt) {
 
   // aim: first person uses the look direction; otherwise cursor / stick / auto
   if (view === 'first') {
-    if (S.autoAim) {
-      const t = nearestEnemy(24);
-      if (t) S.aim = lerpAngle(S.aim, Math.atan2(t.g.position.x - S.pos.x, t.g.position.z - S.pos.z), 1 - Math.pow(0.02, dt));
+    if (S.hasTouchAim && S.touchAim.length() > 0.22) {
+      // 1인칭 조준 패드: 패드를 민 방향으로 시선을 돌린다 (조이스틱 회전)
+      S.aim -= S.touchAim.x * 2.6 * dt;
+      fpPitch = clamp(fpPitch + S.touchAim.y * 1.4 * dt, -0.75, 0.72);
+      S.manualAimAt = performance.now();
     }
-  } else if (S.autoAim) {
-    const t = nearestEnemy(24);
-    if (t) S.aim = Math.atan2(t.g.position.x - S.pos.x, t.g.position.z - S.pos.z);
-    else aimFromPointer();
   } else if (S.hasTouchAim && S.touchAim.length() > 0.22) {
-    // 오른쪽 패드: 화면 위쪽 = 카메라 반대 방향
     const ax = S.touchAim.x, ay = S.touchAim.y;
     const wx = Math.cos(camYaw) * ax - Math.sin(camYaw) * ay;
     const wz = -Math.sin(camYaw) * ax - Math.cos(camYaw) * ay;
@@ -1928,9 +1932,12 @@ function updatePlayer(dt) {
   S.mp = Math.min(S.maxMp, S.mp + dt * (4 + S.level * 0.3));
   if (view === 'third') hero.visible = S.invuln > 0 ? Math.floor(performance.now() / 70) % 2 === 0 || S.invuln < 0.15 : true;
 
+  // 클릭(누르고 있기)하면 바라보는 방향으로 공격. 자동 모드면 클릭 없이도 바라보는 방향으로 계속 쏜다.
   if (fireHeld) {
     if (S.zone === 'duel') DUEL.shoot();
     else if (S.zone === 'dungeon' || S.zone === 'underdeep') basicAttack();
+  } else if (S.autoAim && (S.zone === 'dungeon' || S.zone === 'underdeep')) {
+    basicAttack();
   }
   syncSkillCds();
   syncHud();
@@ -2580,7 +2587,7 @@ function pauseHtml() {
       <button class="btn" id="mInv">가방</button>
       <button class="btn" id="mStat">능력치</button>
       <button class="btn" id="mSound">소리 ${isAudioOn() ? '끔' : '켬'}</button>
-      <button class="btn" id="mAuto">자동조준 ${S.autoAim ? '끔' : '켬'}</button>
+      <button class="btn" id="mAuto">자동공격 ${S.autoAim ? '끔' : '켬'}</button>
     </div>
     <div class="sec">조작</div>
     <div style="font-size:10px;color:#a89dcc;line-height:1.8">

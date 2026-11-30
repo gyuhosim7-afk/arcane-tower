@@ -267,7 +267,7 @@ export function tintHero(g, robeHex, trimHex) {
 // ---------- pixel enemies (원작 2D 도트를 3D로 세운다) ----------
 export function createEnemyMesh(type) {
   const spec = ENEMY_SPRITES[type] || ENEMY_SPRITES.slime;
-  const g = makeSpriteObject(spec.rows(), spec.map, spec.h || 1.7, { glow: 0.16 });
+  const g = makeSpriteObject(spec.rows(), spec.map, spec.h || 1.7, { glow: 0.16, toon: true });
   g.userData.pixel = true;
   g.userData.baseY = 0;
   g.userData.fly = !!spec.fly;
@@ -279,7 +279,7 @@ export function createEnemyMesh(type) {
 
 export function createBossMesh(tier = 0) {
   const spec = BOSS_SPRITES[tier % BOSS_SPRITES.length];
-  const g = makeSpriteObject(spec.rows(), spec.map, spec.h || 4.4, { glow: 0.3 });
+  const g = makeSpriteObject(spec.rows(), spec.map, spec.h || 4.4, { glow: 0.3, toon: true });
   const color = [0x8f7bff, 0xff6a3d, 0x5fc8ff, 0xffe36e, 0x9bd45e][tier % 5];
   const glow = glowSprite(color, 7.5); glow.position.y = (spec.h || 4.4) * 0.5; g.add(glow);
   const light = new THREE.PointLight(color, 12, 18, 2); light.position.y = (spec.h || 4.4) * 0.6; g.add(light);
@@ -289,7 +289,7 @@ export function createBossMesh(tier = 0) {
 
 export function createDeepBossMesh(key) {
   const spec = DEEP_BOSS_SPRITES[key] || DEEP_BOSS_SPRITES.dreadMarshal;
-  const g = makeSpriteObject(spec.rows(), spec.map, spec.h || 4.6, { glow: 0.3 });
+  const g = makeSpriteObject(spec.rows(), spec.map, spec.h || 4.6, { glow: 0.3, toon: true });
   const color = DEEP_BOSS_COLORS[key] || 0xc94cff;
   const glow = glowSprite(color, 8); glow.position.y = (spec.h || 4.6) * 0.5; g.add(glow);
   const light = new THREE.PointLight(color, 13, 20, 2); light.position.y = (spec.h || 4.6) * 0.6; g.add(light);

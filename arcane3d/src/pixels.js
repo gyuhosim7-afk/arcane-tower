@@ -236,12 +236,59 @@ export function voxelGeometry(rows, map, opts = {}) {
   return geo;
 }
 
+// ---------- 툰 셰이딩 (만화풍 명암 3단 + 가장자리 빛) ----------
+// 장면 조명과 상관없이 카메라 기준 고정 빛을 써서 어두운 던전에서도 또렷하게 보인다.
+export function toonMaterial(opts = {}) {
+  const m = new THREE.ShaderMaterial({
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+      color: { value: new THREE.Color(1, 1, 1) },
+      rimColor: { value: new THREE.Color(opts.rim ?? 0xfff2d6) },
+    }]),
+    vertexColors: true,
+    side: THREE.DoubleSide,
+    fog: true,
+    toneMapped: false,
+    vertexShader: `
+      #include <common>
+      #include <fog_pars_vertex>
+      varying vec3 vCol; varying vec3 vN; varying vec3 vV;
+      void main() {
+        vCol = color;
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        vN = normalize(normalMatrix * normal);
+        vV = normalize(-mvPosition.xyz);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `
+      #include <common>
+      #include <fog_pars_fragment>
+      uniform vec3 color; uniform vec3 rimColor;
+      varying vec3 vCol; varying vec3 vN; varying vec3 vV;
+      void main() {
+        vec3 n = normalize(vN);
+        if (!gl_FrontFacing) n = -n;
+        vec3 L = normalize(vec3(-0.45, 0.75, 0.55));
+        float d = dot(n, L);
+        float band = d > 0.5 ? 1.08 : (d > -0.05 ? 0.82 : 0.6);
+        float rim = 1.0 - max(dot(n, normalize(vV)), 0.0);
+        rim = smoothstep(0.62, 0.7, rim) * step(0.0, d + 0.3);
+        vec3 c = vCol * color * band + rimColor * rim * 0.22;
+        gl_FragColor = vec4(c, 1.0);
+        #include <fog_fragment>
+      }`,
+  });
+  m.color = m.uniforms.color.value; // 피격 번쩍임·장비 색 코드가 그대로 쓰도록
+  return m;
+}
+
 // 픽셀 그림을 입체 조각으로 만들어 씬에 세운다 (앞·옆·뒤 모두 보임)
 export function makeSpriteObject(rows, map, height = 2, opts = {}) {
   const geo = voxelGeometry(rows, map, opts);
+  if (opts.toon && !geo.attributes.normal) geo.computeVertexNormals();
   const w = Math.max(...rows.map(r => r.length));
   const s = height / rows.length;
-  const material = new THREE.MeshBasicMaterial({
+  const material = opts.toon ? toonMaterial(opts) : new THREE.MeshBasicMaterial({
     vertexColors: true, side: THREE.DoubleSide, toneMapped: false, ...(opts.mat || {}),
   });
   const mesh = new THREE.Mesh(geo, material);
