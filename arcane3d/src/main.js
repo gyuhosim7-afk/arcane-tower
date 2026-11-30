@@ -2082,11 +2082,7 @@ function updateEnemies(dt) {
 
     // animation
     e.walk += dt * (2 + spd * 1.4);
-    if (e.type === 'slime' && g.userData.model) {
-      // 무료 모델은 자체 걷기 애니메이션이 있으므로 크기만 맞춘다
-      g.position.y = 0;
-      g.scale.setScalar(e.elite ? 1.45 : 1);
-    } else if (e.type === 'slime') {
+    if (e.type === 'slime') {
       const hop = Math.abs(Math.sin(e.walk * 2.2));
       g.position.y = hop * 0.35;
       g.scale.y = 1 - hop * 0.18;
