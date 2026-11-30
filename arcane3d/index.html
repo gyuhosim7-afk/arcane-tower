@@ -239,7 +239,7 @@
   #authPanel[hidden],
   #charPanel[hidden],
   #pickPanel[hidden]{display:none}
-  .auRow input{width:100%;font:inherit;font-size:12px;background:#0c0a18;color:#fff;
+  .auRow input{width:100%;font:inherit;font-size:16px;background:#0c0a18;color:#fff;
     border:2px solid #6a5aa0;padding:8px 9px;border-radius:4px;box-shadow:0 0 0 2px var(--ink);
     pointer-events:auto;outline:none}
   .auRow input:focus{border-color:var(--gold)}
@@ -344,13 +344,25 @@
 /* 터치 기기는 오른쪽 숫자 버튼(1~8)으로 마법을 쓰므로 아래 스킬바는 숨긴다 (겹침·잘림 방지) */
 body.touch #skills{display:none}
 .atk i{display:none}
+/* 아이패드·아이폰: 입력칸 글자가 16px보다 작으면 화면이 확대된 채 고정되므로 모든 입력칸을 16px 이상으로 */
+input,textarea,select{font-size:16px !important}
+html,body{position:fixed;inset:0;width:100%;touch-action:manipulation}
 /* 다크 판타지 색보정: 채도 낮추고 대비 올리고 가장자리 어둡게 */
 #cv{filter:sepia(.35) saturate(.85) contrast(1.15) brightness(.9) hue-rotate(-8deg)}
 #grade{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 55%,rgba(0,0,0,0) 45%,rgba(10,2,2,.55) 80%,rgba(0,0,0,.85) 100%)}
 </style>
 </head>
 <body>
-<script>window.AT3D_VER=15;</script>
+<script>window.AT3D_VER=16;</script>
+<script>
+// 키보드가 닫히거나 화면이 돌아가면 밀려난 화면을 제자리로 되돌린다 (iOS 사파리)
+(function(){
+  var fix=function(){ setTimeout(function(){ window.scrollTo(0,0); document.documentElement.scrollLeft=0; document.documentElement.scrollTop=0; document.body.scrollLeft=0; document.body.scrollTop=0; }, 60); };
+  document.addEventListener('focusout', function(e){ if(e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) fix(); });
+  window.addEventListener('orientationchange', fix);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', function(){ if (window.visualViewport.scale <= 1.01) fix(); });
+})();
+</script>
 <div id="stage"><canvas id="cv"></canvas><div id="grade"></div></div>
 <div id="scan"></div>
 
