@@ -57,7 +57,7 @@ export async function login(nick, pw) {
   const s3 = (r3 && r3.save) || null;
   Session.hasChar = !!s3;
   Session.offline = false;
-  return { ...r, save: s3 };  // 3D는 2D 캐릭터가 아니라 3D 전용 슬롯만 쓴다
+  return { ...r, save: s3 };
 }
 
 export async function register(nick, pw) {
@@ -71,7 +71,7 @@ export async function register(nick, pw) {
   const s3 = (r3 && r3.save) || null;
   Session.hasChar = !!s3;
   Session.offline = false;
-  return { ...r, save: s3 };  // 3D는 2D 캐릭터가 아니라 3D 전용 슬롯만 쓴다
+  return { ...r, save: s3 };
 }
 
 export async function reload() {
@@ -260,7 +260,7 @@ export function revive() { CLOUD.dead = false; CLOUD.fail = 0; }
 
 export async function pushSave(S, force = false) {
   if (!loggedIn() || CLOUD.dead || CLOUD.busy) return null;
-  if (!Session.hasChar && !force) return null;   // 새 캐릭 첫 저장은 force로 허용
+  if (!Session.hasChar && !force) return null;
   if (!CLOUD.dirty && !force) return null;
   CLOUD.busy = true;
   CLOUD.dirty = false;

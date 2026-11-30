@@ -1,7 +1,7 @@
 // 마을 — 원작 2D의 네 NPC를 3D 공간에 세운다. 상점·승급·현상금 UI는 main.js가 맡는다.
 import * as THREE from '../vendor/three/three.module.js';
 import { makeSpriteObject, NPC_DEFS, R, hoodPal, PAL } from './pixels.js';
-import { mat, basic, glowSprite } from './art.js';
+import { mat, basic, glowSprite, glowTex } from './art.js';
 import { THEMES } from './data.js';
 
 export const TOWN_R = 13;
@@ -81,9 +81,10 @@ export function buildTown(scene) {
     band.position.set(x, 5.2, z); band.rotation.x = Math.PI / 2; g.add(band);
   }
 
-  // 던전처럼 떠도는 마법 입자
-  const moteGeo = new THREE.TetrahedronGeometry(0.07, 0);
-  const moteMat = basic(T.accent, { transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false });
+  // 던전처럼 떠도는 마법 입자 — 각진 다면체 대신 부드러운 불티
+  const moteGeo = new THREE.PlaneGeometry(1, 1);
+  const moteMat = new THREE.MeshBasicMaterial({ map: glowTex, color: T.accent, transparent: true, opacity: 0.6,
+    blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   const motes = new THREE.InstancedMesh(moteGeo, moteMat, 60);
   g.add(motes);
 
@@ -129,11 +130,11 @@ export function buildTown(scene) {
   // NPC 네 명
   const npcs = [];
   const spots = [
-    { key: 'eldrin',  x: -5.5, z: -4.5 },
-    { key: 'luna',    x:  5.5, z: -4.5 },
-    { key: 'thorgan', x: -5.5, z:  5.0 },
-    { key: 'quest',   x:  5.5, z:  5.0 },
-    { key: 'raon',    x:  0.0, z: -2.2 },
+    { key: 'eldrin',  x: -6.5, z: -5.2, labelY: 3.05 },
+    { key: 'luna',    x:  6.5, z: -5.2, labelY: 3.05 },
+    { key: 'thorgan', x: -6.5, z:  5.4, labelY: 3.05 },
+    { key: 'quest',   x:  6.5, z:  5.4, labelY: 3.05 },
+    { key: 'raon',    x:  0.0, z: -3.4, labelY: 3.55 },
   ];
   for (const s of spots) {
     const def = NPC_DEFS[s.key];
@@ -141,12 +142,13 @@ export function buildTown(scene) {
     const wrap = new THREE.Group();
     wrap.add(ng);
     wrap.position.set(s.x, 0, s.z);
-    // 이름표
+    // 이름표 — NPC 머리 위에 떠 있고 겹치면 위로 올린다
     const label = new THREE.Mesh(
       new THREE.PlaneGeometry(2.5, 0.52),
       new THREE.MeshBasicMaterial({ map: namePlate(def.name), transparent: true, depthWrite: false, toneMapped: false }),
     );
-    label.position.y = 3.05;
+    label.position.y = s.labelY || 3.05;
+    label.renderOrder = 5;
     wrap.add(label);
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(1.0, 1.25, 16),
@@ -220,8 +222,9 @@ export function animateTown(town, camera, t, dt) {
       const m = d.moteData[i];
       const a = m.a + t * m.sp * 0.15;
       d.moteDummy.position.set(Math.cos(a) * m.r, m.y + Math.sin(t * m.sp + i) * 0.45, Math.sin(a) * m.r);
-      d.moteDummy.rotation.set(t * m.sp, t * m.sp * 1.3, 0);
-      d.moteDummy.scale.setScalar(m.s * (0.7 + Math.sin(t * 2 + i) * 0.25));
+      // 카메라를 향하는 부드러운 불티
+      d.moteDummy.quaternion.copy(camera.quaternion);
+      d.moteDummy.scale.setScalar(m.s * 0.22 * (0.7 + Math.sin(t * 2 + i) * 0.25));
       d.moteDummy.updateMatrix();
       d.motes.setMatrixAt(i, d.moteDummy.matrix);
     }

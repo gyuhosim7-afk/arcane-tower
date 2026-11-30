@@ -22,10 +22,16 @@ import {
 } from './account.js';
 import * as MULTI from './multi.js';
 import * as DUEL from './duel.js';
+import * as SPELLFX from './spellfx.js';
+import {
+  SPELLS, SPELL_BY_ID, SLOT_MAX, SLOT_KEYS, KIND_N, craftCost, enhCost as spellEnhCost,
+  spellMpOf, spellCanUse, spellCircleOk, spellTabElements, spellDmg,
+  spellIcon, spellColor, startSpellFor,
+} from './spells.js';
 import {
   IS_MOBILE, makeRenderer, createPlayer, createEnemyMesh, createBossMesh, createDeepBossMesh, buildRoom, getRoom,
-  animateRoom, Particles, Telegraphs, createProjMesh, createPickupMesh, glowSprite, basic, mat,
-  resizePixelCanvas, faceCamera, tintHero, ROOM_OBSTACLES,
+  animateRoom, Particles, Telegraphs, ImpactFX, createProjMesh, createPickupMesh, glowSprite, basic, mat,
+  resizePixelCanvas, faceCamera, tintHero, ROOM_OBSTACLES, skyGradient,
 } from './art.js';
 
 const $ = id => document.getElementById(id);
@@ -94,16 +100,17 @@ const fpHand = new THREE.Group();
   claw.position.y = 0.88; claw.rotation.x = Math.PI; staff.add(claw);
   const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.075, 1), basic(0xb98cff));
   orb.position.y = 0.99; staff.add(orb);
-  const orbGlow = glowSprite(0xa678ff, 0.62); orbGlow.position.y = 0.99; staff.add(orbGlow);
-  const tip = new THREE.PointLight(0xa678ff, 5, 6, 2); tip.position.y = 0.99; staff.add(tip);
+  const orbGlow = glowSprite(0xa678ff, 0.16); orbGlow.position.y = 0.99; orbGlow.material.opacity = 0.45; staff.add(orbGlow);
+  const tip = new THREE.PointLight(0xa678ff, 3, 5, 2); tip.position.y = 0.99; staff.add(tip);
 
   const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.1, 0.44, 6), mat(0x3a2f78));
   sleeve.position.set(0.02, -0.18, 0.02); sleeve.rotation.z = 0.1; staff.add(sleeve);
   const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.082, 0.022, 5, 8), mat(0xa678ff, { emissive: 0x2a0d55, emissiveIntensity: 0.5 }));
   cuff.rotation.x = Math.PI / 2; cuff.position.y = 0.04; staff.add(cuff);
 
-  staff.position.set(1.02, -0.96, -0.9);
-  staff.rotation.set(-0.26, -0.42, 0.66);
+  staff.position.set(0.82, -0.86, -0.95);
+  staff.rotation.set(-0.24, -0.44, 0.68);
+  staff.scale.setScalar(0.8);
   fpHand.add(staff);
   fpHand.userData = { orb, orbGlow, tip, staff };
   camera.add(fpHand);
@@ -111,6 +118,7 @@ const fpHand = new THREE.Group();
 }
 const particles = new Particles(scene, 1600);
 const tele = new Telegraphs(scene);
+const impacts = new ImpactFX(scene, 26);
 
 // ---------------------------------------------------------------- state
 const S = {
@@ -185,7 +193,9 @@ function recalcStats(keepRatio = false) {
   S.basicMul = 1 + (b.basic || 0) / 100;       // 기본 공격력
   S.defPct = b.def || 0;                       // 받는 피해 감소(%)
   S.maxHp = Math.round((100 + S.spent.hp * 18 + S.level * 6 + b.hp) * S.hpMul * hpM);
-  S.maxMp = Math.round((60 + S.spent.atk * 2 + S.level * 3 + b.mp) + circleMpBonus(c));
+  // 2D는 9서클·Lv.120부터 전직하므로 최대 마나가 수백이다.
+  // 우리는 Lv.10에 전직하므로, 전직 직후 받는 10서클 마법(마나 127~223)을 쓸 수 있게 잡는다.
+  S.maxMp = Math.round(60 + S.spent.atk * 2 + S.level * 14 + c * 45 + b.mp);
   S.atk = (9 + S.level * 1.4 + S.spent.atk * 2.2 + b.atk) * S.circMul * powM;
   S.crit = 5 + S.spent.crit * 1.3 + b.crit;
   if (keepRatio) {
@@ -202,12 +212,24 @@ let camYaw = 0.6, camPitch = 0.72, camDist = 13.5, camTargetDist = 13.5;
 let fireHeld = false;
 let shiftHeld = false;
 
+// 마우스 고정을 푸는 유일한 통로 — 창이 뜨거나, 층이 바뀌거나, 죽으면 반드시 부른다.
+// (한번 잠기면 다음 층으로 못 넘어가던 문제의 원인)
+let lockPausedUntil = 0;
+function releasePointerLock() {
+  lockPausedUntil = performance.now() + 250;
+  if (document.pointerLockElement === canvas) document.exitPointerLock?.();
+  fireHeld = false;
+  rotating = false;
+}
+
 // ---------------------------------------------------------------- view mode
 // 'first' = 마법사 눈으로 보는 1인칭, 'third' = 쿼터뷰
 let view = 'first';
 let fpPitch = -0.06;
 let fpH = 0; // cast animation 0..1
 try { if (localStorage.getItem('arcane3d.view') === 'third') view = 'third'; } catch {}
+// 화면 확인용: ?view=third 로 바로 쿼터뷰를 연다
+if (new URLSearchParams(location.search).get('view') === 'third') view = 'third';
 function setView(v, silent) {
   view = v;
   try { localStorage.setItem('arcane3d.view', v); } catch {}
@@ -224,10 +246,10 @@ addEventListener('keydown', e => {
   keys.add(e.code);
   if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') shiftHeld = true;
   if (S.mode === 'playing') {
+    if (e.code === 'Escape') { releasePointerLock(); }
     if (e.code === 'Space' && S.zone === 'dungeon') { e.preventDefault(); teleport(); }
     if (/^Digit[1-8]$/.test(e.code)) {
-      const n = +e.code.slice(5) - 1;
-      if (n < 5) castSkill(n); else castJobSkill(n - 5);
+      castSlot(+e.code.slice(5) - 1);
     }
     if (e.code === 'KeyF') townInteract();
     if (e.code === 'KeyZ') drinkPotion('hp');
@@ -261,7 +283,7 @@ canvas.addEventListener('pointerdown', e => {
     if (e.pointerType === 'touch') return;
     fireHeld = true;
     // first person: grab the mouse so moving it turns the view (FPS style)
-    if (view === 'first' && document.pointerLockElement !== canvas) {
+    if (view === 'first' && document.pointerLockElement !== canvas && performance.now() > lockPausedUntil) {
       canvas.requestPointerLock?.();
     }
   }
@@ -325,8 +347,48 @@ function setupStick(el, vec, onEnd) {
   }
 }
 setupStick($('stickL'), S.moveInput);
-setupStick($('stickR'), S.touchAim, () => { S.hasTouchAim = false; });
-$('stickR').addEventListener('pointerdown', () => { S.hasTouchAim = true; });
+
+// 오른쪽 패드 — 조준 스틱과 공격 버튼을 하나로 합쳤다.
+// 끌면 조준 방향이 바뀌고, 거의 안 움직인 채 떼면 공격이 나간다.
+{
+  const pad = $('mAtk');
+  const knob = pad.querySelector('i');
+  const R = 34;
+  let id = null, cx = 0, cy = 0, moved = 0;
+  pad.addEventListener('pointerdown', e => {
+    if (S.mode !== 'playing') return;
+    id = e.pointerId; moved = 0;
+    pad.setPointerCapture?.(id);
+    const r = pad.getBoundingClientRect();
+    cx = r.left + r.width / 2; cy = r.top + r.height / 2;
+    S.hasTouchAim = true;
+    e.preventDefault();
+  });
+  pad.addEventListener('pointermove', e => {
+    if (e.pointerId !== id) return;
+    let dx = e.clientX - cx, dy = e.clientY - cy;
+    const d = Math.hypot(dx, dy);
+    moved = Math.max(moved, d);
+    if (d > R) { dx = dx / d * R; dy = dy / d * R; }
+    knob.style.transform = `translate(${dx}px,${dy}px)`;
+    S.touchAim.set(dx / R, -dy / R);
+    e.preventDefault();
+  });
+  const end = e => {
+    if (e.pointerId !== id) return;
+    id = null;
+    knob.style.transform = 'translate(0,0)';
+    // 거의 안 끌었으면 탭 = 공격
+    if (moved < 12 && S.mode === 'playing') { S.attackCd = 0; basicAttack(true); }
+    S.touchAim.set(0, 0);
+    S.hasTouchAim = false;
+  };
+  pad.addEventListener('pointerup', end);
+  pad.addEventListener('pointercancel', end);
+}
+
+// F 대신 쓰는 상호작용 버튼 (NPC 대화 · 포탈 · 상자)
+$('mAct')?.addEventListener('pointerdown', e => { e.preventDefault(); townInteract(); });
 
 // camera rotate by dragging the canvas on touch
 let camTouch = null;
@@ -347,28 +409,34 @@ canvas.addEventListener('pointermove', e => {
 });
 canvas.addEventListener('pointerup', e => { if (camTouch?.id === e.pointerId) camTouch = null; });
 
-// skill bar buttons
+// 스킬바 — 2D처럼 "슬롯 1~8에 장착한 마법서"를 그대로 보여 준다
 function buildSkillBar() {
   const bar = $('skills');
   bar.innerHTML = '';
-  SKILLS.forEach((sk, i) => {
-    const b = document.createElement('button');
-    b.className = 'skill'; b.dataset.skill = sk.id;
-    b.innerHTML = `<span class="k">${sk.key}</span><span class="ic">${skillIcon(sk.icon)}</span>
-      <span class="c">${sk.cost}</span><span class="cd"></span>`;
-    b.style.color = sk.color;
-    b.onclick = () => castSkill(i);
-    bar.appendChild(b);
-  });
-  jobSkills().forEach((sk, i) => {
-    const b = document.createElement('button');
-    b.className = 'skill job'; b.dataset.skill = sk.id;
-    b.innerHTML = `<span class="k">${sk.key}</span><span class="ic">${skillIcon(sk.icon)}</span>
-      <span class="c">${sk.cost}</span><span class="cd"></span>`;
-    b.style.color = sk.color;
-    b.onclick = () => castJobSkill(i);
-    bar.appendChild(b);
-  });
+  const slots = S.slots || [];
+  for (let i = 0; i < SLOT_MAX; i++) {
+    const id = slots[i];
+    const sp = id ? SPELL_BY_ID[id] : null;
+    const learned = sp && (S.grim || {})[id];
+    if (sp && learned) {
+      const b = document.createElement('button');
+      b.className = 'skill' + ((sp.o && sp.o.job) ? ' job' : '');
+      b.dataset.skill = sp.id;
+      b.innerHTML = `<span class="k">${SLOT_KEYS[i]}</span><span class="ic">${skillIcon(spellIcon(sp))}</span>
+        <span class="c">${spellMpOf(sp, S.circle)}</span><span class="cd"></span><span class="cdn"></span>`;
+      b.style.color = spellColor(sp);
+      b.title = `${sp.n} · ${KIND_N[sp.k]} · 마나 ${spellMpOf(sp, S.circle)} · 쿨 ${sp.cd}초`;
+      b.onclick = () => castSlot(i);
+      bar.appendChild(b);
+    } else {
+      const b = document.createElement('button');
+      b.className = 'skill empty';
+      b.innerHTML = `<span class="k">${SLOT_KEYS[i]}</span><span class="ic" style="opacity:.25">${skillIcon('staff')}</span>`;
+      b.title = '빈 슬롯 — 루나의 마법서에서 장착';
+      b.onclick = () => toast('루나의 마법서에서 배운 마법을 장착하세요', 1600);
+      bar.appendChild(b);
+    }
+  }
   // basic attack button on touch
   const b = document.createElement('button');
   b.className = 'skill pass'; b.innerHTML = `<span class="ic">${skillIcon('bolt')}</span>`;
@@ -396,19 +464,27 @@ function skillIcon(kind) {
 // mobile action buttons
 const bind = (id, fn) => $(id)?.addEventListener('pointerdown', e => { e.preventDefault(); fn(); });
 bind('mTeleport', teleport);
-bind('mFire', () => castSkill(0));
-bind('mIce', () => castSkill(1));
-bind('mBolt', () => castSkill(2));
-bind('mEarth', () => castSkill(3));
-bind('mHeal', () => castSkill(4));
-{
-  const atk = $('mAtk');
-  atk.addEventListener('pointerdown', e => { e.preventDefault(); fireHeld = true; });
-  const stop = e => { if (e.pointerId === undefined || true) fireHeld = false; };
-  atk.addEventListener('pointerup', stop);
-  atk.addEventListener('pointercancel', stop);
-  atk.addEventListener('pointerleave', stop);
+// 모바일 — 슬롯 1~8에 장착한 마법을 보여 주고 누르면 시전한다
+for (let i = 0; i < SLOT_MAX; i++) {
+  bind('mSlot' + (i + 1), () => castSlot(i));
 }
+function syncMobileSlots() {
+  for (let i = 0; i < SLOT_MAX; i++) {
+    const b = $('mSlot' + (i + 1));
+    if (!b) continue;
+    const id = (S.slots || [])[i];
+    const sp = id ? SPELL_BY_ID[id] : null;
+    const ok = sp && (S.grim || {})[id];
+    b.textContent = ok ? shortName(sp.n) : String(i + 1);
+    b.style.opacity = ok ? 1 : 0.45;
+    b.style.borderColor = ok ? spellColor(sp) : '#8d9be0';
+    b.style.color = ok ? spellColor(sp) : '#c9d2ff';
+  }
+}
+// 버튼 폭이 좁아 이름을 두 글자 안팎으로 줄인다
+function shortName(n) { return n.replace(/\s+/g, '').slice(0, 3); }
+
+// 공격 패드의 pointerdown/up은 위에서 조준 스틱과 함께 처리한다 (mAtk 블록은 그쪽에 있음)
 
 if (IS_MOBILE || 'ontouchstart' in window) document.body.classList.add('touch');
 
@@ -541,6 +617,7 @@ function damageEnemy(e, dmg, color = '#fff', crit = false, knock = 0, src = null
   const base = isBoss ? e.g.position.clone().setY(2.6) : e.g.position.clone().setY(e.def.radius * 1.8 + 0.6);
   floatText(base, crit ? dmg + '!' : dmg, crit ? '#ffd36e' : color, crit ? (isBoss ? 20 : 16) : (isBoss ? 14 : 12));
   particles.spawn(base, new THREE.Color(color), crit ? 12 : (isBoss ? 10 : 6), { speed: 5, up: 3, life: 0.42, size: 1.1 });
+  impacts.spawn(base, typeof color === 'string' ? new THREE.Color(color).getHex() : color, crit ? 0.9 : 0.6, isBoss);
   if (knock && src && !isBoss) {
     _v2.copy(e.g.position).sub(src.position).setY(0).normalize().multiplyScalar(knock);
     e.g.position.addScaledVector(_v2, 0.3);
@@ -623,49 +700,7 @@ function dropPickup(kind, pos, value) {
 }
 
 // ---------------------------------------------------------------- 서클·속성 규칙
-// 4서클·7서클에서 속성을 하나씩 더 깨우고, 9서클이면 전부 다룬다 (2D 원작과 동일)
-function hasElement(el) {
-  if (!el || el === 'none') return true;
-  if (S.job) return el === S.job || el === 'none';
-  if ((S.circle || 1) >= 9) return true;
-  return (S.aff || []).includes(el);
-}
-
-// 마법 슬롯에 실제로 장착됐는지 (slots에 id가 있어야 쓸 수 있다)
-function spellSlotted(sk) {
-  if (!sk) return false;
-  if (sk.id === 'heal') return true;          // 회복은 슬롯 없이 항상 사용
-  const slots = S.slots || [];
-  if (!slots.length) return true;             // 슬롯 정보가 없으면 제한하지 않는다
-  return slots.includes(sk.id) || (S.grim && S.grim[sk.id]);
-}
-
-// 2D: 처음 고른 주 속성은 피해 +20%
-function elementMul(el) {
-  if (!el || el === 'none') return 1;
-  const main = (S.aff && S.aff[0]) || null;
-  if (S.job) return el === S.job ? 1.2 : 1;
-  return el === main ? 1.2 : 1;
-}
-
-function skillAllowed(sk) {
-  // 기본 5마법은 모든 마법사가 배우는 공통 마법이라 서클과 무관하게 쓸 수 있다.
-  // 속성 전용 마법은 주 속성·각성 속성만 다룬다 (4·7서클 각성, 9서클 전부).
-  if (!sk) return false;
-  if (sk.core) return true;
-  if (!hasElement(sk.el)) {
-    const nm = (ELEMENT_BY_ID[sk.el] || {}).name || sk.el;
-    toast(`${nm} 속성은 아직 다룰 수 없습니다 — 4서클·7서클에서 각성하세요`, 1600);
-    return false;
-  }
-  return true;
-}
-
-// 4서클부터 낮은 서클 마법의 마나가 15% 줄어든다
-function spellCost(sk) {
-  const base = (sk && sk.cost) || 0;
-  return Math.max(1, Math.round(base * (S.mpCostMul || 1)));
-}
+// hasElement / elementMul / spellPower 는 위 마법 시전 절에 있다.
 
 function gainMast(v) {
   if (S.circle >= 9 || v <= 0) return;
@@ -703,6 +738,9 @@ function gainXp(v) {
 
 // ---------------------------------------------------------------- player
 function aimFromPointer() {
+  // 마우스가 고정된 1인칭에서는 마우스 좌표가 갱신되지 않는다.
+  // 이때 화면 좌표로 조준을 다시 계산하면 시선과 다른 곳으로 나가므로 건드리지 않는다.
+  if (document.pointerLockElement === canvas) return false;
   // ray vs ground plane at player's y
   const ray = new THREE.Raycaster();
   ray.setFromCamera(mouseNDC, camera);
@@ -755,8 +793,10 @@ function teleport() {
   syncSkillCds();
 }
 
-function castSkill(i) {
+// 2D식 — 숫자키 1~8이 슬롯 1~8에 장착한 마법서를 시전한다
+function castSlot(i) {
   if (S.mode !== 'playing') return;
+  if (i === -1) { basicAttack(true); return; }
   if (S.zone === 'town') { toast('마을에서는 마법을 쓸 수 없습니다', 1200); return; }
   if (S.zone === 'duel') { toast('결투에서는 기본 공격과 순간이동만 쓸 수 있습니다', 1400); return; }
   // 2D와 같이 침묵 상태에서는 마법을 쓸 수 없다
@@ -767,227 +807,62 @@ function castSkill(i) {
     }
     return;
   }
-  if (i === -1) { basicAttack(true); return; }
-  const sk = SKILLS[i];
-  if (!skillAllowed(sk)) return;
-  const cost = spellCost(sk);
-  if (sk.id === 'heal') {
-    if (S.mp < cost) { toast('마나가 부족합니다', 900); return; }
-    if ((S.cooldowns.h || 0) > 0) return;
-    S.mp -= cost; S.cooldowns.h = sk.cd; gainMast(cost);
-    const heal = (S.maxHp * 0.34 + 18) * (S.healMul || 1);
-    S.hp = Math.min(S.maxHp, S.hp + heal);
-    particles.spawn(S.pos.clone().setY(1.1), new THREE.Color(0x8affc2), 22, { speed: 4, up: 5, life: 1.0, size: 1.5 });
-    floatText(S.pos.clone().setY(2.4), '회복', '#8affc2', 14);
-    sfx.heal(); flash(0.15, '#8affc2');
-    syncSkillCds(); syncHud();
+  const id = (S.slots || [])[i];
+  if (!id) return;
+  const sp = SPELL_BY_ID[id];
+  if (!sp) return;
+  if (!(S.grim && S.grim[id])) { toast('아직 배우지 않은 마법입니다', 1000); return; }
+  if (!spellCanUse(sp, S)) {
+    if (sp.o && sp.o.job) toast('2차 전직 후에는 선택 속성의 마법만 쓸 수 있습니다', 1400);
+    else {
+      const nm = (ELEMENT_BY_ID[sp.el] || {}).name || sp.el;
+      toast(`${nm} 속성은 아직 다룰 수 없습니다 — 4서클·7서클에서 각성하세요`, 1600);
+    }
     return;
   }
-  if (S.mp < cost) { toast('마나가 부족합니다', 900); return; }
-  if ((S.cooldowns[sk.id] || 0) > 0) return;
-  if (!S.hasTouchAim) aimFromPointer();
-  if (S.autoAim) {
-    const t = nearestEnemy(24);
-    if (t) S.aim = Math.atan2(t.g.position.x - S.pos.x, t.g.position.z - S.pos.z);
-  }
-  S.mp -= cost; S.cooldowns[sk.id] = sk.cd * (S.cdMul || 1); gainMast(cost);
-  S.castT = 0.18;
-  const origin = S.pos.clone().setY(1.25);
-  const dir = new THREE.Vector3(Math.sin(S.aim), 0, Math.cos(S.aim));
-  if (sk.id === 'fire') {
-    for (let n = 0; n < 3; n++) {
-      const a = S.aim + (n - 1) * 0.16;
-      const d = new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
-      fireProjectile(origin, d, { speed: 20, dmg: S.atk * 1.35 * elementMul('fire'), color: 0xff8a3d, pierce: 0, aoe: 2.2, kind: 'fire' });
-    }    sfx.fire();
-    particles.spawn(origin, new THREE.Color(0xff8a3d), 10, { speed: 4, up: 2, life: 0.4 });
-  } else if (sk.id === 'ice') {
-    fireProjectile(origin, dir, { speed: 18, dmg: S.atk * 1.0 * elementMul('ice'), color: 0x74d7ff, aoe: 3.4, slow: 2.6, kind: 'ice', big: true });
-    sfx.ice();
-  } else if (sk.id === 'bolt') {
-    const target = nearestEnemy(22) || null;
-    const aim = target ? Math.atan2(target.g.position.x - S.pos.x, target.g.position.z - S.pos.z) : S.aim;
-    fireProjectile(origin, new THREE.Vector3(Math.sin(aim), 0, Math.cos(aim)), {
-      speed: 30, dmg: S.atk * 1.15 * elementMul('thunder'), color: 0xffe36e, pierce: 2, chain: true, kind: 'bolt',
-    });
-    sfx.bolt();
-    flash(0.12, '#fff2a0');
-  } else if (sk.id === 'earth') {
-    const tx = S.pos.x + dir.x * 4.4, tz = S.pos.z + dir.z * 4.4;
-    for (let n = 0; n < 3; n++) {
-      const a = S.aim + (n - 1) * 0.55;
-      const x = clamp(S.pos.x + Math.sin(a) * (3.4 + n * 1.3), -ROOM_R, ROOM_R);
-      const z = clamp(S.pos.z + Math.cos(a) * (3.4 + n * 1.3), -ROOM_R, ROOM_R);
-      spawnSpike(x, z);
-    }
-    sfx.earth(); addShake(0.2);
-  }
-  syncSkillCds(); syncHud();
+  SPELLFX.castSpell(sp);
+}
+// 옛 이름 유지 (모바일 버튼이 쓰는 자리)
+function castSkill(i) { castSlot(i); }
+
+function hasElement(el) {
+  if (!el || el === 'none') return true;
+  if (S.job) return el === S.job || el === 'none';
+  if ((S.circle || 1) >= 9) return true;
+  return (S.aff || []).includes(el);
 }
 
-function castJobSkill(i) {
-  if (S.mode !== 'playing') return;
-  if (S.zone === 'town') { toast('마을에서는 마법을 쓸 수 없습니다', 1200); return; }
-  if (S.zone === 'duel') { toast('결투에서는 기본 공격과 순간이동만 쓸 수 있습니다', 1400); return; }
-  const sk = jobSkills()[i];
-  if (!sk) return;
-  if (S.mp < sk.cost) { toast('마나가 부족합니다', 900); return; }
-  if ((S.cooldowns[sk.id] || 0) > 0) return;
-  if (!S.hasTouchAim) aimFromPointer();
-  if (S.autoAim) {
-    const t = nearestEnemy(26);
-    if (t) S.aim = Math.atan2(t.g.position.x - S.pos.x, t.g.position.z - S.pos.z);
-  }
-  S.mp -= sk.cost; S.cooldowns[sk.id] = sk.cd * (S.cdMul || 1); gainMast(sk.cost);
-  S.castT = 0.22;
-  const origin = S.pos.clone().setY(1.3);
-  const dir = new THREE.Vector3(Math.sin(S.aim), 0, Math.cos(S.aim));
-  const c = new THREE.Color(sk.color).getHex();
-  const dmg = S.atk * sk.dmg;
-
-  const applyStatus = e => {
-    if (!e) return;
-    if (sk.freeze) { e.status.stun = Math.max(e.status.stun, sk.freeze); }
-    if (sk.stun) e.status.stun = Math.max(e.status.stun, sk.stun);
-  };
-
-  if (sk.kind === 'nova' || sk.kind === 'strike') {
-    const pulses = sk.kind === 'strike' ? 1 : (sk.pulses || 1);
-    const at = sk.kind === 'strike' ? origin.clone().addScaledVector(dir, 4.5) : S.pos.clone();
-    for (let p = 0; p < pulses; p++) {
-      setTimeout(() => {
-        if (S.mode !== 'playing') return;
-        particles.spawn(at.clone().setY(0.6), new THREE.Color(sk.color), 12, { speed: 5, up: 3, life: 0.6, size: 1.8 });
-        for (const e of [...enemies, S.boss].filter(Boolean)) {
-          if (e.dead) continue;
-          if (Math.hypot(e.g.position.x - at.x, e.g.position.z - at.z) < sk.radius + (e.radius || 0)) {
-            damageEnemy(e, Math.round(dmg), sk.color, false, 2.2, null);
-            applyStatus(e);
-          }
-        }
-      }, p * 320);
-    }
-    addShake(0.3); flash(0.18, sk.color); sfx.fire();
-  } else if (sk.kind === 'rain') {
-    const count = sk.count || 8;
-    for (let n = 0; n < count; n++) {
-      setTimeout(() => {
-        if (S.mode !== 'playing') return;
-        const a = Math.random() * TAU, r = Math.random() * sk.radius;
-        const at = new THREE.Vector3(S.pos.x + dir.x * 4 + Math.cos(a) * r, 0.2, S.pos.z + dir.z * 4 + Math.sin(a) * r);
-        particles.spawn(at.clone().setY(3.5), new THREE.Color(sk.color), 10, { speed: 2, up: -12, life: 0.4, size: 1.6 });
-        areaHit(at, 1.8, dmg * 0.5, c, null, 0);
-        for (const e of [...enemies, S.boss].filter(Boolean)) {
-          if (!e.dead && Math.hypot(e.g.position.x - at.x, e.g.position.z - at.z) < 2.2) applyStatus(e);
-        }
-        if (sk.heal) S.hp = Math.min(S.maxHp, S.hp + S.maxHp * sk.heal * 0.3);
-      }, n * 110);
-    }
-    addShake(0.22); sfx.ice();
-  } else if (sk.kind === 'beam') {
-    fireProjectile(origin, dir, { speed: 32, dmg, color: c, pierce: 99, aoe: 1.6, kind: 'beam', slow: sk.freeze ? 2 : 0 });
-    for (const e of [...enemies, S.boss].filter(Boolean)) {
-      if (!e.dead && Math.hypot(e.g.position.x - S.pos.x, e.g.position.z - S.pos.z) < 14) {
-        const d2 = Math.atan2(e.g.position.x - S.pos.x, e.g.position.z - S.pos.z);
-        if (Math.abs(lerpAngle(S.aim, d2, 1) - S.aim) < 0.001) applyStatus(e);
-      }
-    }
-    addShake(0.18); flash(0.14, sk.color); sfx.bolt();
-  } else if (sk.kind === 'zone') {
-    const at = origin.clone().addScaledVector(dir, 3.2);
-    const dur = sk.dur || 3;
-    const z = { t: 0, at: at.clone(), sk, dmg, c };
-    zones.push(z);
-    particles.spawn(at.clone().setY(0.6), new THREE.Color(sk.color), 24, { speed: 7, up: 5, life: 0.8, size: 2 });
-    sfx.earth(); addShake(0.15);
-  } else if (sk.kind === 'fan') {
-    const n = sk.count || 3;
-    for (let k = 0; k < n; k++) {
-      const a = S.aim + (k - (n - 1) / 2) * 0.14;
-      const d = new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
-      fireProjectile(origin, d, { speed: 30, dmg, color: c, pierce: sk.pierce ? 99 : 1, aoe: 1.2, kind: 'fan' });
-    }
-    sfx.ice(); flash(0.1, sk.color);
-  } else if (sk.kind === 'wave') {
-    const at = S.pos.clone();
-    for (let k = -2; k <= 2; k++) {
-      setTimeout(() => {
-        if (S.mode !== 'playing') return;
-        const a = S.aim + k * 0.22;
-        const p = at.clone().addScaledVector(new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), 1.5).setY(0.5);
-        areaHit(p, 4.2, dmg * 0.45, c, null, 0);
-        particles.spawn(p, new THREE.Color(sk.color), 14, { speed: 8, up: 3, life: 0.6, size: 2 });
-      }, (k + 2) * 90);
-    }
-    addShake(0.35); flash(0.22, sk.color); sfx.earth();
-  } else if (sk.kind === 'chain') {
-    const target = nearestEnemy(25);
-    if (target) {
-      let cur = target; const seen = new Set([cur]);
-      for (let j = 0; j < (sk.jumps || 5); j++) {
-        damageEnemy(cur, Math.round(dmg * Math.pow(0.78, j)), sk.color, false, 0.4, null);
-        const next = [...enemies, S.boss].filter(e => e && !e.dead && !seen.has(e))
-          .sort((a, b) => a.g.position.distanceToSquared(cur.g.position) - b.g.position.distanceToSquared(cur.g.position))[0];
-        if (!next || next.g.position.distanceTo(cur.g.position) > 9) break;
-        particles.spawn(next.g.position.clone().setY(1), new THREE.Color(sk.color), 8, { speed: 6, up: 2, life: 0.3 });
-        seen.add(next); cur = next;
-      }
-    }
-    flash(0.18, sk.color); sfx.bolt();
-  }
-  syncSkillCds(); syncHud();
+// 2D: 처음 고른 주 속성은 피해 +20%
+function elementMul(el) {
+  if (!el || el === 'none') return 1;
+  const main = (S.aff && S.aff[0]) || null;
+  if (S.job) return el === S.job ? 1.2 : 1;
+  return el === main ? 1.2 : 1;
 }
 
-// 전직 장판 마법 (지속 피해)
-const zones = [];function updateZones(dt) {
-  for (let i = zones.length - 1; i >= 0; i--) {
-    const z = zones[i];
-    z.t += dt;
-    if (Math.random() < 0.7) {
-      const a = Math.random() * TAU, r = Math.random() * z.sk.radius;
-      particles.spawn(new THREE.Vector3(z.at.x + Math.cos(a) * r, 0.3, z.at.z + Math.sin(a) * r),
-        new THREE.Color(z.sk.color), 1, { speed: 1.2, up: 2.4, life: 0.5, size: 1.3 });
-    }
-    if (z.t >= (z.sk.dur || 3)) { zones.splice(i, 1); continue; }
-    if (Math.floor(z.t * 4) !== Math.floor((z.t - dt) * 4)) {
-      for (const e of [...enemies, S.boss].filter(Boolean)) {
-        if (e.dead) continue;
-        const d = Math.hypot(e.g.position.x - z.at.x, e.g.position.z - z.at.z);
-        if (d < z.sk.radius + (e.radius || 0)) {
-          damageEnemy(e, Math.round(z.dmg * 0.22), z.sk.color, false, 0.1, null);
-          if (z.sk.pull) {
-            e.g.position.x = lerp(e.g.position.x, z.at.x, 0.12);
-            e.g.position.z = lerp(e.g.position.z, z.at.z, 0.12);
-          }
-          if (z.sk.freeze) e.status.stun = Math.max(e.status.stun, 0.6);
-        }
-      }
-    }
-  }
+// 2D spellDmg — 마력 × 배수 × 강화 12%/Lv × 주 속성 1.2배
+function spellPower(sp) {
+  return S.atk * sp.m * (1 + 0.12 * (((S.grim || {})[sp.id] || 1) - 1)) * elementMul(sp.el);
 }
 
-const spikes = [];
-function spawnSpike(x, z) {
-  const spike = new THREE.Group();
-  for (let i = 0; i < 4; i++) {
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.5, 5), mat(0x8fbc5a, { emissive: 0x243a10, emissiveIntensity: 0.6 }));
-    cone.position.set((Math.random() - 0.5) * 0.7, 0.4, (Math.random() - 0.5) * 0.7);
-    cone.rotation.set((Math.random() - 0.5) * 0.35, Math.random() * 3, (Math.random() - 0.5) * 0.35);
-    spike.add(cone);
-  }
-  spike.position.set(x, -1.2, z);
-  scene.add(spike);
-  const s = { g: spike, t: 0, x, z, hit: false, dmg: S.atk * 1.7 };
-  spikes.push(s);
+// 2차 전직 마법 — 2D처럼 전직하면 자동으로 배우고 슬롯 6~8에 들어간다
+function jobSkills() {
+  if (!S.job) return [];
+  return SPELLS.filter(sp => sp.o && sp.o.job === S.job);
 }
+function castJobSkill(i) { castSlot(5 + i); }
+const zones = SPELLFX.zones;
+const spikes = SPELLFX.spikes;
+
+// 2D status(e,st,t,dmg) — 지속 피해는 맞은 피해에 비례 (spellfx.js와 같은 규칙)
+function applySpellStatus(e, st, t, dmg) { SPELLFX.applyStatus(e, st, t, dmg); }
+
 
 function basicAttack(manual = false) {
   if (S.mode !== 'playing' || S.attackCd > 0) return;
+  // 기본 공격은 항상 수동 조준 — 마우스가 가리키는 쪽(또는 1인칭 시선)으로만 나간다.
+  // 자동 조준은 마법에만 쓴다.
   if (!S.hasTouchAim) aimFromPointer();
-  if (S.autoAim) {
-    const t = nearestEnemy(22);
-    if (t) S.aim = Math.atan2(t.g.position.x - S.pos.x, t.g.position.z - S.pos.z);
-  }
   S.attackCd = 0.34;
   S.castT = 0.12;
   const origin = S.pos.clone().setY(1.3).add(new THREE.Vector3(Math.sin(S.aim), 0, Math.cos(S.aim)).multiplyScalar(0.5));
@@ -1020,6 +895,10 @@ function fireProjectile(origin, dir, opt) {
   p.color = opt.color; p.pierce = opt.pierce || 0; p.hitSet = new Set();
   p.aoe = opt.aoe || 0; p.slow = opt.slow || 0; p.kind = opt.kind; p.chain = !!opt.chain; p.crit = !!opt.crit;
   p.origin = origin.clone();
+  // 2D opts 중 투사체가 직접 쓰는 것들
+  p.st = opt.st || null; p.stT = opt.stT || 0; p.st2 = opt.st2 || null;
+  p.orbR = opt.orbR || 0; p.drain = opt.drain || 0; p.mini = opt.mini || false;
+  p.homingPower = opt.homing || 0; p.color2 = opt.color2 || 0;
   liveProj.push(p);
 }
 
@@ -1027,6 +906,15 @@ function updateProjectiles(dt) {
   for (let i = liveProj.length - 1; i >= 0; i--) {
     const p = liveProj[i];
     p.t += dt;
+    // 2D homing — 가장 가까운 적을 향해 살짝 꺾는다
+    if (p.homingPower) {
+      const tgt = [...enemies, S.boss].filter(Boolean).filter(e => !e.dead && !p.hitSet.has(e))
+        .sort((a, b) => a.g.position.distanceToSquared(p.g.position) - b.g.position.distanceToSquared(p.g.position))[0];
+      if (tgt && tgt.g.position.distanceTo(p.g.position) < 16) {
+        const want = tgt.g.position.clone().sub(p.g.position).setY(0).normalize();
+        p.dir.lerp(want, Math.min(1, dt * 5 * p.homingPower)).normalize();
+      }
+    }
     p.g.position.addScaledVector(p.dir, p.speed * dt);
     p.g.rotation.x += dt * 9;
     if (Math.random() < 0.5) {
@@ -1039,8 +927,17 @@ function updateProjectiles(dt) {
       const dx = e.g.position.x - p.g.position.x, dz = e.g.position.z - p.g.position.z;
       if (dx * dx + dz * dz < (0.75 + e.radius) ** 2) {
         p.hitSet.add(e);
+        impacts.spawn(p.g.position.clone(), p.color, p.crit ? 0.85 : 0.6, !!e.isBoss);
         damageEnemy(e, Math.round(p.dmg), '#' + new THREE.Color(p.color).getHexString(), p.crit, 0.6, p.g);
         if (p.slow) e.status.slow = Math.max(e.status.slow, p.slow);
+        // 2D status(): burn / poison / freeze / stun / weak 를 그대로 적용
+        applySpellStatus(e, p.st, p.stT || 3, p.dmg);
+        if (p.st2) applySpellStatus(e, p.st2, 4, p.dmg);
+        // 2D drain: 준 피해의 일부를 회복
+        if (p.drain) {
+          const heal = Math.min(p.dmg * p.drain, S.maxHp * 0.03);
+          S.hp = Math.min(S.maxHp, S.hp + heal);
+        }
         if (p.kind === 'fire') {
           e.status.burn = Math.max(e.status.burn, 2.4);
           particles.spawn(p.g.position, new THREE.Color(0xff6a2a), 10, { speed: 5, up: 3, life: 0.5 });
@@ -1048,6 +945,17 @@ function updateProjectiles(dt) {
         if (p.kind === 'ice') {
           particles.spawn(p.g.position, new THREE.Color(0xa8eaff), 12, { speed: 6, up: 3, life: 0.5 });
           if (p.aoe) areaHit(p.g.position, p.aoe, p.dmg * 0.5, 0xa8eaff, e, p.slow);
+        }
+        if (p.orbR) {
+          // 2D orb: 명중하면 R 반경 폭발
+          const cc = p.color;
+          areaHit(p.g.position, p.orbR, p.dmg * 0.7, cc, e, p.slow);
+          for (const t2 of [...enemies, S.boss].filter(Boolean)) {
+            if (t2.dead || t2 === e) continue;
+            if (t2.g.position.distanceTo(p.g.position) < p.orbR + (t2.radius || 0)) applySpellStatus(t2, p.st, p.stT || 3, p.dmg);
+          }
+          particles.spawn(p.g.position, new THREE.Color(cc), 18, { speed: 8, up: 3, life: 0.6, size: 1.6 });
+          addShake(0.12);
         }
         if (p.chain) {
           const next = targets.filter(t => t && !t.dead && t !== e && !p.hitSet.has(t))
@@ -1485,6 +1393,7 @@ function hurtPlayer(dmg, knock = 0.4) {
 function die() {
   // 2D와 같은 규칙: 쓰러지면 골드의 10%만 잃고 마을로 돌아간다. 레벨·장비·최고 기록은 남는다.
   if (S.mode === 'dead') return;
+  releasePointerLock();
   S.mode = 'dead';
   sfx.death();
   hero.rotation.x = -1.2;
@@ -1644,6 +1553,7 @@ function updateFloorLogic(dt) {
 
 function goFloorUp() {
   if (S.transition > 0) return;
+  releasePointerLock();
   S.transition = 0.9;
   flash(0.5, '#ffd36e');
   sfx.teleport();
@@ -1853,6 +1763,7 @@ function updateDeep(dt) {
 
 function nextDeepRoom() {
   if (S.transition > 0) return;
+  releasePointerLock();
   const room = S.room || 1;
   if (room >= DEEP_MAX) {
     // 마지막 방은 마을로 돌아간다
@@ -1874,27 +1785,9 @@ function exitDeep() {
   enterTown();
 }
 
-function updateSpikes(dt) {
-  for (let i = spikes.length - 1; i >= 0; i--) {
-    const s = spikes[i];
-    s.t += dt;
-    if (s.t < 0.25) s.g.position.y = -1.2 + (s.t / 0.25) * 1.5;
-    else s.g.position.y = 0.3 + Math.sin((s.t - 0.25) * 8) * 0.05;
-    if (!s.hit && s.t >= 0.22) {
-      s.hit = true;
-      for (const e of [...enemies, S.boss].filter(Boolean)) {
-        if (e.dead) continue;
-        if (Math.hypot(e.g.position.x - s.x, e.g.position.z - s.z) < 1.9) {
-          damageEnemy(e, Math.round(s.dmg), '#c8ff86', Math.random() * 100 < S.crit, 1.2, s.g);
-        }
-      }
-      particles.spawn(new THREE.Vector3(s.x, 0.6, s.z), new THREE.Color(0xa6d66a), 16, { speed: 6, up: 4, life: 0.6, size: 1.4 });
-      addShake(0.14);
-    }
-    if (s.t > 1.0) s.g.position.y -= dt * 8;
-    if (s.t > 1.5) { scene.remove(s.g); spikes.splice(i, 1); }
-  }
-}
+// 가시·장판·파동·비·소환수·보호막은 SPELLFX.update가 한 번에 갱신한다
+function updateSpellFx(dt) { SPELLFX.update(dt); }
+
 
 function updatePickups(dt) {
   const t = performance.now() / 1000;
@@ -1968,14 +1861,14 @@ function updatePlayer(dt) {
     if (t) S.aim = Math.atan2(t.g.position.x - S.pos.x, t.g.position.z - S.pos.z);
     else aimFromPointer();
   } else if (S.hasTouchAim && S.touchAim.length() > 0.22) {
-    // right stick: screen-up maps to the ground direction away from the camera
+    // 오른쪽 패드: 화면 위쪽 = 카메라 반대 방향
     const ax = S.touchAim.x, ay = S.touchAim.y;
     const wx = Math.cos(camYaw) * ax - Math.sin(camYaw) * ay;
     const wz = -Math.sin(camYaw) * ax - Math.cos(camYaw) * ay;
     S.aim = Math.atan2(wx, wz);
   } else if (IS_MOBILE) {
-    const t = nearestEnemy(24);
-    if (t) S.aim = Math.atan2(t.g.position.x - S.pos.x, t.g.position.z - S.pos.z);
+    // 조준 패드를 끌고 있어 조준 방향이 잡혔으면 그대로 둔다.
+    // 손을 뗀 뒤에는 마지막 조준 방향을 유지한다 (자동 조준 안 함).
   } else if (!aimFromPointer()) {
     // fall back to last aim
   }
@@ -1983,7 +1876,6 @@ function updatePlayer(dt) {
   const run = shiftHeld ? 1.45 : 1;
   const speed = 8.6 * run * (S.castT > 0 ? 0.6 : 1) * (S.dashT > 0 ? 2.4 : 1);
   // camera-relative movement: forward is where the camera looks
-  // 전진(W)은 보고 있는 방향으로. 1인칭=조준 방향, 3인칭=카메라가 바라보는 방향.
   const fwd = view === 'first'
     ? { x: Math.sin(S.aim), z: Math.cos(S.aim) }
     : { x: -Math.sin(camYaw), z: -Math.cos(camYaw) };
@@ -2017,8 +1909,8 @@ function updatePlayer(dt) {
   if (fpHand) {
     fpHand.position.y = bob;
     const f = fpHand.userData;
-    f.orbGlow.material.opacity = 0.6 + Math.sin(performance.now() / 300) * 0.2 + fpH * 0.2;
-    f.tip.intensity = 4 + fpH * 8;
+    f.orbGlow.material.opacity = 0.42 + Math.sin(performance.now() / 300) * 0.14 + fpH * 0.2;
+    f.tip.intensity = 2.4 + fpH * 8;
     f.orb.scale.setScalar(1 + fpH * 0.5);
   }
   u.skirt.rotation.z = Math.sin(S.walkT * 5) * 0.04 * Math.min(1, spd / 4);
@@ -2065,9 +1957,30 @@ function updateEnemies(dt) {
     if (e.status.burn > 0) {
       e.status.burn -= dt;
       if (Math.random() < dt * 6) particles.spawn(g.position.clone().setY(0.8), new THREE.Color(0xff7a2a), 1, { speed: 1, up: 1.5, life: 0.4, size: 0.8 });
-      e.hp -= dt * 6;
+      e.dotT = (e.dotT || 0) - dt;
+      if (e.dotT <= 0) { e.dotT = 0.5; e.hp -= (e.burnD || 0) * 0.5; }
       if (e.hp <= 0) { killEnemy(e); continue; }
     }
+    // 2D: 중독은 0.5초마다 피해×0.5
+    if (e.status.poison > 0) {
+      e.status.poison -= dt;
+      if (Math.random() < dt * 4) particles.spawn(g.position.clone().setY(0.7), new THREE.Color(0x7ae05a), 1, { speed: 1, up: 1.2, life: 0.5, size: 0.8 });
+      e.poiT = (e.poiT || 0) - dt;
+      if (e.poiT <= 0) { e.poiT = 0.5; e.hp -= (e.poisonD || 0) * 0.5; }
+      if (e.hp <= 0) { killEnemy(e); continue; }
+    }
+    if (e.status.bleed > 0) {
+      e.status.bleed -= dt;
+      if (Math.random() < dt * 4) particles.spawn(g.position.clone().setY(0.7), new THREE.Color(0xe5484d), 1, { speed: 1.4, up: 0.6, life: 0.4, size: 0.7 });
+      e.bldT = (e.bldT || 0) - dt;
+      if (e.bldT <= 0) { e.bldT = 0.5; e.hp -= (e.bleedD || 0) * 0.5; }
+      if (e.hp <= 0) { killEnemy(e); continue; }
+    }
+    if (e.status.freeze > 0) {
+      e.status.freeze -= dt;
+      if (Math.random() < dt * 3) particles.spawn(g.position.clone().setY(0.8), new THREE.Color(0xa8eaff), 1, { speed: 0.8, up: 1, life: 0.5, size: 0.7 });
+    }
+    if (e.weakT > 0) e.weakT -= dt;
     if (e.status.slow > 0) e.status.slow -= dt;
     if (e.status.stun > 0) e.status.stun -= dt;
     // enemies slide around cover pillars instead of walking through them
@@ -2223,9 +2136,9 @@ function updateCamera(dt) {
     );
     if (fpHand) {
       const s = fpHand.userData.staff;
-      s.rotation.x = -0.26 + fpH * 0.22;
-      s.rotation.z = 0.66 - fpH * 0.12;
-      s.position.z = -0.9 + fpH * 0.12;
+      s.rotation.x = -0.24 + fpH * 0.2;
+      s.rotation.z = 0.68 - fpH * 0.12;
+      s.position.z = -0.95 + fpH * 0.12;
     }
   } else {
     const targetYaw = camYaw;
@@ -2343,16 +2256,33 @@ function syncCircleHud() {
 
 function syncSkillCds() {
   const bar = $('skills');
-  const all = SKILLS.concat(jobSkills());
-  all.forEach((sk, i) => {
+  const slots = S.slots || [];
+  for (let i = 0; i < SLOT_MAX; i++) {
     const el = bar.children[i];
-    if (!el) return;
-    const cd = S.cooldowns[sk.id] || 0;
-    const frac = cd > 0 ? cd / sk.cd : 0;
+    if (!el) continue;
+    const id = slots[i];
+    const sp = id ? SPELL_BY_ID[id] : null;
+    if (!sp) { el.classList.add('off'); continue; }
+    const cd = S.cooldowns[sp.id] || 0;
+    const full = sp.cd * (S.cdMul || 1);
+    const frac = full > 0 ? clamp(cd / full, 0, 1) : 0;
     const cdEl = el.querySelector('.cd');
     if (cdEl) cdEl.style.transform = `scaleY(${frac})`;
-    el.classList.toggle('off', S.mp < sk.cost || cd > 0);
-  });
+    const numEl = el.querySelector('.cdn');
+    if (numEl) numEl.textContent = cd > 0.15 ? (cd >= 10 ? Math.ceil(cd) : cd.toFixed(1)) : '';
+    el.classList.toggle('cooling', cd > 0.15);
+    const ready = cd <= 0.15;
+    if (ready && !el.dataset.ready) {
+      el.dataset.ready = '1';
+      el.classList.remove('ready');
+      void el.offsetWidth;
+      el.classList.add('ready');
+    } else if (!ready && el.dataset.ready) {
+      el.dataset.ready = '';
+      el.classList.remove('ready');
+    }
+    el.classList.toggle('off', S.mp < spellMpOf(sp, S.circle) || cd > 0);
+  }
 }
 
 // minimap
@@ -2361,37 +2291,75 @@ function drawMinimap() {
   const w = mm.width, h = mm.height;
   mmx.clearRect(0, 0, w, h);
   const cx = w / 2, cy = h / 2, sc = 1.95;
-  // arena
-  mmx.strokeStyle = 'rgba(150,130,220,.5)'; mmx.lineWidth = 1;
-  mmx.beginPath(); mmx.arc(cx, cy, ROOM_R * sc * 0.9, 0, TAU); mmx.stroke();
-  mmx.fillStyle = 'rgba(120,100,200,.10)';
-  mmx.beginPath(); mmx.arc(cx, cy, ROOM_R * sc * 0.9, 0, TAU); mmx.fill();
+  // 바깥 어둠
+  const vg = mmx.createRadialGradient(cx, cy, 10, cx, cy, Math.max(w, h) * 0.62);
+  vg.addColorStop(0, 'rgba(16,22,58,.15)');
+  vg.addColorStop(1, 'rgba(4,6,18,.85)');
+  mmx.fillStyle = vg; mmx.fillRect(0, 0, w, h);
+  // 경기장 바닥
+  const rArena = ROOM_R * sc * 0.9;
+  const fg = mmx.createRadialGradient(cx, cy, 4, cx, cy, rArena);
+  fg.addColorStop(0, 'rgba(126,104,220,.26)');
+  fg.addColorStop(1, 'rgba(60,48,120,.10)');
+  mmx.fillStyle = fg;
+  mmx.beginPath(); mmx.arc(cx, cy, rArena, 0, TAU); mmx.fill();
+  // 동심원 눈금
+  mmx.strokeStyle = 'rgba(150,130,220,.22)'; mmx.lineWidth = 1;
+  for (const k of [0.35, 0.68]) { mmx.beginPath(); mmx.arc(cx, cy, rArena * k, 0, TAU); mmx.stroke(); }
+  mmx.strokeStyle = 'rgba(176,158,255,.6)'; mmx.lineWidth = 1.4;
+  mmx.beginPath(); mmx.arc(cx, cy, rArena, 0, TAU); mmx.stroke();
+  // 십자 눈금
+  mmx.strokeStyle = 'rgba(150,130,220,.16)'; mmx.lineWidth = 1;
+  mmx.beginPath(); mmx.moveTo(cx - rArena, cy); mmx.lineTo(cx + rArena, cy);
+  mmx.moveTo(cx, cy - rArena); mmx.lineTo(cx, cy + rArena); mmx.stroke();
   // portal
   if (roomPortal.visible) {
-    mmx.fillStyle = '#ffd36e';
-    mmx.beginPath(); mmx.arc(cx + roomPortal.position.x * sc, cy + roomPortal.position.z * sc, 3, 0, TAU); mmx.fill();
+    const px = cx + roomPortal.position.x * sc, py = cy + roomPortal.position.z * sc;
+    const pg = mmx.createRadialGradient(px, py, 0, px, py, 7);
+    pg.addColorStop(0, 'rgba(255,226,122,.9)');
+    pg.addColorStop(1, 'rgba(255,200,80,0)');
+    mmx.fillStyle = pg; mmx.beginPath(); mmx.arc(px, py, 7, 0, TAU); mmx.fill();
+    mmx.fillStyle = '#ffe27a';
+    mmx.beginPath(); mmx.arc(px, py, 2.6, 0, TAU); mmx.fill();
   }
   // cover pillars
-  mmx.fillStyle = 'rgba(200,190,255,.55)';
   for (const o of ROOM_OBSTACLES) {
-    mmx.beginPath(); mmx.arc(cx + o.x * sc, cy + o.z * sc, Math.max(1.6, o.r * sc), 0, TAU); mmx.fill();
+    const px = cx + o.x * sc, py = cy + o.z * sc;
+    mmx.fillStyle = 'rgba(8,10,28,.9)';
+    mmx.beginPath(); mmx.arc(px, py, Math.max(1.6, o.r * sc), 0, TAU); mmx.fill();
+    mmx.strokeStyle = 'rgba(190,178,255,.55)'; mmx.lineWidth = 1;
+    mmx.beginPath(); mmx.arc(px, py, Math.max(1.6, o.r * sc), 0, TAU); mmx.stroke();
   }
   // enemies
   for (const e of enemies) {
-    mmx.fillStyle = e.elite ? '#ff6a8a' : '#ff8a6a';
-    mmx.beginPath(); mmx.arc(cx + e.g.position.x * sc, cy + e.g.position.z * sc, e.elite ? 2.6 : 1.8, 0, TAU); mmx.fill();
+    const px = cx + e.g.position.x * sc, py = cy + e.g.position.z * sc;
+    const rr = e.elite ? 2.8 : 1.9;
+    mmx.fillStyle = e.elite ? 'rgba(255,90,130,.28)' : 'rgba(255,130,90,.22)';
+    mmx.beginPath(); mmx.arc(px, py, rr + 2.4, 0, TAU); mmx.fill();
+    mmx.fillStyle = e.elite ? '#ff6a8a' : '#ff9a6a';
+    mmx.beginPath(); mmx.arc(px, py, rr, 0, TAU); mmx.fill();
   }
   if (S.boss) {
+    const px = cx + S.boss.g.position.x * sc, py = cy + S.boss.g.position.z * sc;
+    mmx.fillStyle = 'rgba(255,58,90,.3)';
+    mmx.beginPath(); mmx.arc(px, py, 8, 0, TAU); mmx.fill();
     mmx.fillStyle = '#ff3a5a';
-    mmx.beginPath(); mmx.arc(cx + S.boss.g.position.x * sc, cy + S.boss.g.position.z * sc, 5, 0, TAU); mmx.fill();
-    mmx.strokeStyle = '#ffcf6e'; mmx.stroke();
+    mmx.beginPath(); mmx.arc(px, py, 4.6, 0, TAU); mmx.fill();
+    mmx.strokeStyle = '#ffcf6e'; mmx.lineWidth = 1.2; mmx.stroke();
   }
   // player
+  const plx = cx + S.pos.x * sc, ply = cy + S.pos.z * sc;
+  const glow = mmx.createRadialGradient(plx, ply, 0, plx, ply, 9);
+  glow.addColorStop(0, 'rgba(185,140,255,.55)');
+  glow.addColorStop(1, 'rgba(185,140,255,0)');
+  mmx.fillStyle = glow; mmx.beginPath(); mmx.arc(plx, ply, 9, 0, TAU); mmx.fill();
   mmx.save();
-  mmx.translate(cx + S.pos.x * sc, cy + S.pos.z * sc);
+  mmx.translate(plx, ply);
   mmx.rotate(-S.facing + Math.PI);
-  mmx.fillStyle = '#b98cff';
-  mmx.beginPath(); mmx.moveTo(0, -5); mmx.lineTo(3.5, 4); mmx.lineTo(-3.5, 4); mmx.closePath(); mmx.fill();
+  mmx.fillStyle = '#dcc8ff';
+  mmx.strokeStyle = '#2a1250'; mmx.lineWidth = 1;
+  mmx.beginPath(); mmx.moveTo(0, -5.4); mmx.lineTo(3.6, 4); mmx.lineTo(-3.6, 4); mmx.closePath();
+  mmx.fill(); mmx.stroke();
   mmx.restore();
 }
 
@@ -2403,6 +2371,7 @@ function openModal(html) {
   // 'playing'이 아니면 열지 않는다. 단, 검사·데모처럼 일시적으로 mode가 바뀐 경우에도
   // 창이 조용히 사라지지 않도록 'dead'만 막는다.
   if (S.mode === 'dead') return;
+  releasePointerLock();
   if (S.mode === 'playing') S.mode = 'paused';
   $('modalBox').innerHTML = html;
   $('modal').classList.add('show');
@@ -2614,8 +2583,9 @@ function pauseHtml() {
     </div>
     <div class="sec">조작</div>
     <div style="font-size:10px;color:#a89dcc;line-height:1.8">
-      WASD 이동 · 마우스 조준 · 좌클릭 공격 · 1~5 스킬<br>
-      Space 순간이동 · Shift 달리기 · 휠 줌 · 우클릭 드래그 회전
+      WASD 이동 · 마우스 조준 · 좌클릭 공격 · 1~8 스킬<br>
+      Space 순간이동 · Shift 달리기 · 휠 줌 · 우클릭 드래그 회전<br>
+      모바일: 왼쪽 이동 · 오른쪽 패드 끌어서 조준, 탭해서 공격 · F 버튼으로 대화
     </div>
     <div style="display:flex;gap:6px;margin-top:12px">
       <button class="btn" style="flex:1" id="mResume">계속하기</button>
@@ -2662,6 +2632,7 @@ function ensureTown() {
 }
 
 function enterTown(fromDungeon = true) {
+  releasePointerLock();
   if (DUEL.DU.on) DUEL.endDuel('quit', true);
   clearFloorEntities();
   const room = getRoom();
@@ -2685,7 +2656,8 @@ function enterTown(fromDungeon = true) {
   $('hNext').textContent = '탑 입구로';
   const TT = THEMES[0];
   scene.fog = new THREE.FogExp2(TT.fog, 0.014);
-  scene.background = new THREE.Color(TT.bg);
+  // 단색 대신 그라데이션 — 폰 세로 화면에서 위쪽 하늘이 검게 죽지 않는다
+  scene.background = skyGradient(TT.bg, TT.accent);
   hemi.color.setHex(TT.hemi); hemi.groundColor.setHex(0x241d33);
   sun.color.setHex(TT.dir); sun.intensity = 3.4;
   S.hp = S.maxHp; S.mp = S.maxMp;
@@ -2921,8 +2893,6 @@ function openDeepPanel() {
 }
 
 // --- 2차 전직 / 상점 ---
-function jobSkills() { return S.job ? JOB_SKILLS[S.job] || [] : []; }
-
 function openNpc(key) {
   if (key === 'eldrin') openEldrin();
   else if (key === 'luna') openLuna();
@@ -3120,11 +3090,14 @@ function awakenElement(el) {
   if (S.aff.includes(el)) return;
   S.aff.push(el);
   S.affPend--;
-  // 새 속성의 시작 마법을 빈 슬롯에 넣어 준다
+  // 새 속성의 시작 마법서를 배우고 빈 슬롯에 넣어 준다 (2D와 같음)
+  S.grim = S.grim || {};
+  const starter = startSpellFor(el);
+  if (starter) S.grim[starter] = S.grim[starter] || 1;
   S.slots = S.slots || [];
-  const free = S.slots.findIndex(v => !v);
-  if (free >= 0) S.slots[free] = el;
-  else S.slots.push(el);
+  const free = S.slots.slice(0, SLOT_MAX).indexOf(null);
+  if (free >= 0 && starter) S.slots[free] = starter;
+  else if (starter && S.slots.length < SLOT_MAX) S.slots.push(starter);
   recalcStats(true);
   markDirty();
   toast(`${ELEMENT_BY_ID[el].name} 속성 각성!`, 2600);
@@ -3133,17 +3106,52 @@ function awakenElement(el) {
   openEldrin();
 }
 
+// 2D grantJobSpells — 전직하면 그 속성의 마법서를 전부 배우고 시작 마법을 장착한다
+function grantJobSpells() {
+  if (!S.job) return;
+  const aff = Array.isArray(S.aff) ? S.aff.filter(el => ELEMENT_BY_ID[el]) : [];
+  S.aff = [S.job, ...aff.filter(el => el !== S.job)];
+  S.grim = S.grim || {};
+  for (const sp of SPELLS) {
+    const isJob = sp.o && sp.o.job === S.job;
+    const isMain = sp.el === S.job && sp.c <= (S.circle || 1) && !(sp.o && sp.o.job);
+    if (isJob || isMain) S.grim[sp.id] = S.grim[sp.id] || 1;
+  }
+  const starter = startSpellFor(S.job);
+  if (starter && S.grim[starter]) {
+    S.slots = S.slots || [];
+    const n = CIRC_SLOTS[S.circle || 1] || SLOT_MAX;
+    if (!S.slots.slice(0, n).includes(starter)) {
+      const free = S.slots.slice(0, n).indexOf(null);
+      if (free >= 0) S.slots[free] = starter;
+    }
+  }
+  // 전직 전용 마법 3종은 뒤쪽 슬롯(6~8)에 자동 배치
+  const jobs = SPELLS.filter(sp => sp.o && sp.o.job === S.job).slice(0, 3);
+  S.slots = S.slots || [];
+  jobs.forEach((sp, i) => {
+    const at = 5 + i;
+    if (S.slots[at] === sp.id) return;
+    if (S.slots.includes(sp.id)) return;
+    while (S.slots.length < SLOT_MAX) S.slots.push(null);
+    S.slots[at] = sp.id;
+  });
+  recalcStats(true);
+  markDirty();
+}
+
 function chooseJob(id) {
   if (!JOB_SKILLS[id]) return;
   S.job = id;
   S.cooldowns = {};
+  grantJobSpells();
   updateHeroGear();
   buildSkillBar();
   sfx.level();
   flash(0.35, '#ffd36e');
   particles.spawn(S.pos.clone().setY(1.2), new THREE.Color(0xffd36e), 40, { speed: 8, up: 7, life: 1.3, size: 2 });
   addShake(0.25);
-  toast(`2차 전직! ${JOB_INFO[id].name} — 6·7·8 전용 마법 장착`, 3600);
+  toast(`2차 전직! ${JOB_INFO[id].name} — ${ELEMENT_BY_ID[id].name} 전용 마법을 배웠습니다`, 3600);
   syncHud();
   openEldrin();
 }
@@ -3173,10 +3181,10 @@ function walletLine() {
 }
 
 function openLuna() {
+  uiLuna.tab = uiLuna.tab || 'pot';
   const potRow = p => {
     const have = S.potions[p.id] || 0;
     const full = have >= 9;
-    const disc = p.heal >= 999;
     const craft = { gold: 20, ess: p.id === 'hp' ? 1 : 1 };
     return `<div class="row" style="align-items:center">
       <div style="flex:1"><b>${p.name}</b> <span style="color:#8d82b4">${have}/9</span>
@@ -3187,23 +3195,25 @@ function openLuna() {
       </div>
     </div>`;
   };
-  openModal(`
-    <div class="mh"><h3>⚗ 연금술사 루나 <span style="font-size:11px">${walletLine()}</span></h3><button class="x" id="mClose">✕</button></div>
-    <p style="font-size:10px;color:#b9aee2;margin:0 0 10px">"갓 끓인 물약이에요. 탑에 오르기 전에 넉넉히 챙겨 가요."</p>
-    <div class="sec">물약 (Z: HP · X: MP) <span style="color:#8d82b4">최대 9개</span></div>
-    ${POTIONS.map(potRow).join('')}
-    <div class="sec">기타</div>
-    <div class="row" style="align-items:center">
-      <div style="flex:1"><b>스탯 초기화권</b> <span style="color:#8d82b4">보유 ${S.statReset || 0}개</span>
-        <div style="font-size:9px;color:#8d82b4">찍은 능력치 포인트를 전부 돌려받습니다 (능력치 창에서 사용) · ${costHtml({ gold: STAT_RESET_GOLD })}</div></div>
-      <button class="btn gold" data-buyreset="1" ${S.gold < STAT_RESET_GOLD ? 'disabled' : ''}>구매</button>
-    </div>
-    <div class="sec">마법서</div>
-    <div style="font-size:10px;color:#a89dcc;line-height:1.7">
-      1~5 기본 마법은 언제나 사용할 수 있습니다.<br>
-      2차 전직 마법은 엘드린에게서 배웁니다.
-    </div>`);
+  const tabBtn = (id, label) => `<button class="btn ${uiLuna.tab === id ? 'gold' : ''}" data-ltab="${id}">${label}</button>`;
+  const head = `<div class="mh"><h3>⚗ 연금술사 루나 <span style="font-size:11px">${walletLine()}</span></h3><button class="x" id="mClose">✕</button></div>
+    <div class="row" style="margin-bottom:8px">${tabBtn('pot', '물약')}${tabBtn('grim', '마법서')}</div>`;
+  const body = uiLuna.tab === 'grim'
+    ? `${grimShopHtml()}`
+    : `<p style="font-size:10px;color:#b9aee2;margin:0 0 10px">"갓 끓인 물약이에요. 탑에 오르기 전에 넉넉히 챙겨 가요."</p>
+      <div class="sec">물약 (Z: HP · X: MP) <span style="color:#8d82b4">최대 9개</span></div>
+      ${POTIONS.map(potRow).join('')}
+      <div class="sec">기타</div>
+      <div class="row" style="align-items:center">
+        <div style="flex:1"><b>스탯 초기화권</b> <span style="color:#8d82b4">보유 ${S.statReset || 0}개</span>
+          <div style="font-size:9px;color:#8d82b4">찍은 능력치 포인트를 전부 돌려받습니다 (능력치 창에서 사용) · ${costHtml({ gold: STAT_RESET_GOLD })}</div></div>
+        <button class="btn gold" data-buyreset="1" ${S.gold < STAT_RESET_GOLD ? 'disabled' : ''}>구매</button>
+      </div>`;
+  openModal(head + body);
   $('mClose').onclick = closeModal;
+  $('modalBox').querySelectorAll('[data-ltab]').forEach(b => {
+    b.onclick = () => { uiLuna.tab = b.dataset.ltab; openLuna(); };
+  });
   $('modalBox').querySelectorAll('[data-potion]').forEach(b => {
     b.onclick = () => { buyPotion(b.dataset.potion); };
   });
@@ -3217,7 +3227,142 @@ function openLuna() {
     sfx.circle(); toast('스탯 초기화권을 샀습니다', 1800);
     syncHud(); markDirty(); openLuna();
   };
+  // 마법서 조작
+  $('modalBox').querySelectorAll('[data-spc]').forEach(b => {
+    b.onclick = () => { craftSpell(b.dataset.spc); };
+  });
+  $('modalBox').querySelectorAll('[data-spe]').forEach(b => {
+    b.onclick = () => { enhanceSpell(b.dataset.spe); };
+  });
+  $('modalBox').querySelectorAll('[data-sps]').forEach(b => {
+    b.onclick = () => { toggleSlot(b.dataset.sps); };
+  });
+  $('modalBox').querySelectorAll('[data-gf]').forEach(b => {
+    b.onclick = () => { uiLuna.gf = b.dataset.gf; openLuna(); };
+  });
 }
+
+// ---------------------------------------------------------------- 마법서 (2D grimList·craft·enh·slot)
+const uiLuna = { tab: 'pot', gf: 'all' };
+
+function grimShopHtml() {
+  const els = spellTabElements(S);
+  if (!els.includes(uiLuna.gf)) uiLuna.gf = 'all';
+  // 슬롯 현황
+  let slots = `<div class="row" style="gap:4px;margin-bottom:6px">`;
+  for (let i = 0; i < SLOT_MAX; i++) {
+    const id = (S.slots || [])[i];
+    const sp = id ? SPELL_BY_ID[id] : null;
+    slots += `<div style="flex:1;text-align:center;border:1px solid #4a3f78;border-radius:4px;padding:3px 0;
+      font-size:8px;color:${sp ? spellColor(sp) : '#6a5f96'};background:${sp ? 'rgba(90,70,160,.25)' : 'transparent'}">
+      <b>${SLOT_KEYS[i]}</b><br>${sp ? shortName(sp.n) : '—'}</div>`;
+  }
+  slots += `</div>`;
+
+  const filters = ['all', ...els].map(el => {
+    const nm = el === 'all' ? '전체' : (ELEMENT_BY_ID[el] || {}).name || '무속성';
+    return `<button class="btn ${uiLuna.gf === el ? 'gold' : ''}" data-gf="${el}">${nm}</button>`;
+  }).join('');
+
+  const list = SPELLS.filter(sp => {
+    if (uiLuna.gf !== 'all' && sp.el !== uiLuna.gf) return false;
+    // 2차 전직 뒤에는 그 직업 마법만 보여 준다 (2D grimList와 같음)
+    if (S.job && sp.el !== 'none' && sp.el !== S.job) return false;
+    return true;
+  }).sort((a, b) => a.c - b.c || (a.el < b.el ? -1 : 1));
+
+  const rows = list.map(sp => {
+    const lv = (S.grim || {})[sp.id] || 0;
+    const canUse = spellCanUse(sp, S);
+    const circleOk = spellCircleOk(sp, S);
+    const slotI = (S.slots || []).indexOf(sp.id);
+    const eq = slotI >= 0 && slotI < SLOT_MAX;
+    const isJob = !!(sp.o && sp.o.job);
+    const cc = craftCost(sp);
+    const ec = lv ? spellEnhCost(sp, lv) : null;
+
+    let btns = '';
+    if (lv) {
+      btns += `<button class="btn ${eq ? '' : 'gold'}" data-sps="${sp.id}">${eq ? `해제 (${slotI + 1})` : '장착'}</button>`;
+      if (lv < 10) btns += `<button class="btn" data-spe="${sp.id}" ${canPay(ec) && canUse ? '' : 'disabled'}>강화</button>`;
+      else btns += `<span class="gold" style="font-size:9px">최대</span>`;
+    } else if (isJob) {
+      btns += `<span class="gold" style="font-size:9px">전직으로 획득</span>`;
+    } else {
+      btns += `<button class="btn gold" data-spc="${sp.id}" ${canPay(cc) && canUse && circleOk ? '' : 'disabled'}>제작</button>`;
+    }
+
+    const costLine = (!lv && circleOk && !isJob) ? `<br>제작: ${costHtml(cc)}`
+      : (lv && lv < 10 ? `<br>강화 → Lv.${lv + 1}: ${costHtml(ec)}` : '');
+    const lock = (!circleOk && !lv) ? 'opacity:.45' : '';
+    return `<div class="row" style="align-items:center;gap:6px;${lock}">
+      <div style="width:22px;text-align:center;color:${spellColor(sp)}">${skillIcon(spellIcon(sp)).slice(0, 0)}<b style="font-size:10px">${sp.c}</b></div>
+      <div style="flex:1;min-width:0">
+        <b style="color:${spellColor(sp)}">${sp.n}</b>${lv ? ` <span class="gold">Lv.${lv}</span>` : ''}${!circleOk && !lv ? ` <span style="font-size:8px;color:#ff8a8a">${sp.c}서클 필요</span>` : ''}
+        <div style="font-size:8px;color:#9a8fc4;line-height:1.5">${sp.d}<br>${KIND_N[sp.k]} · 마나 ${spellMpOf(sp, S.circle)} · 쿨 ${sp.cd}초${costLine}</div>
+      </div>
+      <div style="display:flex;gap:3px;flex-wrap:wrap;justify-content:flex-end;max-width:96px">${btns}</div>
+    </div>`;
+  }).join('');
+
+  return `${slots}
+    <div class="row" style="gap:3px;flex-wrap:wrap;margin-bottom:6px">${filters}</div>
+    <div style="font-size:9px;color:#9a8fc4;margin-bottom:6px">마법서를 만들면 마법을 배웁니다. 같은 마법서를 강화하면 피해 +12%씩 오릅니다.</div>
+    <div style="max-height:300px;overflow:auto">${rows || '<div style="color:#8d82b4;font-size:10px">표시할 마법이 없습니다.</div>'}</div>`;
+}
+
+function craftSpell(id) {
+  const sp = SPELL_BY_ID[id];
+  if (!sp) return;
+  if (sp.o && sp.o.job) return sfx.err();
+  if (!spellCanUse(sp, S)) { toast('이 속성은 아직 다룰 수 없습니다', 1400); return sfx.err(); }
+  if ((S.circle || 1) < sp.c) { toast(`${sp.c}서클이 필요합니다`, 1400); return sfx.err(); }
+  if (!pay(craftCost(sp))) return;
+  S.grim = S.grim || {};
+  S.grim[id] = 1;
+  sfx.gold();
+  toast(`마법서 제작: ${sp.n}`, 1600);
+  // 2D처럼 빈 슬롯이 있으면 바로 장착
+  S.slots = S.slots || [];
+  const free = S.slots.slice(0, SLOT_MAX).indexOf(null);
+  if (free >= 0) S.slots[free] = id;
+  else if (S.slots.length < SLOT_MAX) S.slots.push(id);
+  buildSkillBar(); syncMobileSlots(); syncHud(); markDirty();
+  openLuna();
+}
+
+function enhanceSpell(id) {
+  const sp = SPELL_BY_ID[id];
+  if (!sp) return;
+  const lv = (S.grim || {})[id] || 0;
+  if (!lv || lv >= 10) return sfx.err();
+  if (!spellCanUse(sp, S)) return sfx.err();
+  if (!pay(spellEnhCost(sp, lv))) return;
+  S.grim[id] = lv + 1;
+  sfx.gold();
+  toast(`${sp.n} Lv.${S.grim[id]} — 피해 +12%`, 1600);
+  buildSkillBar(); syncHud(); markDirty();
+  openLuna();
+}
+
+function toggleSlot(id) {
+  const sp = SPELL_BY_ID[id];
+  if (!sp) return;
+  if (!spellCanUse(sp, S)) { toast('2차 전직 후에는 선택 속성의 마법만 쓸 수 있습니다', 1600); return sfx.err(); }
+  S.slots = S.slots || [];
+  const i = S.slots.indexOf(id);
+  if (i >= 0 && i < SLOT_MAX) { S.slots[i] = null; }
+  else {
+    if (i >= 0) S.slots[i] = null;
+    let free = S.slots.slice(0, SLOT_MAX).indexOf(null);
+    if (free < 0) { toast('빈 슬롯이 없습니다. 다른 마법을 먼저 해제하세요', 1600); return sfx.err(); }
+    S.slots[free] = id;
+  }
+  sfx.gold();
+  buildSkillBar(); syncMobileSlots(); syncHud(); markDirty();
+  openLuna();
+}
+
 
 function craftPotion(id) {
   const p = POTIONS.find(x => x.id === id);
@@ -3516,11 +3661,15 @@ function startRun(fresh = true) {
   }
   if (params.has('job')) {
     const j = params.get('job');
-    if (JOB_SKILLS[j]) { S.job = j; updgradeAfterJob(); }
+    if (JOB_SKILLS[j]) { S.job = j; grantJobSpells(); updgradeAfterJob(); }
   }
   if (params.has('talk')) {
     const t = params.get('talk');
-    setTimeout(() => openNpc(t === '1' ? (nearNpc?.key || 'eldrin') : t), 220);
+    setTimeout(() => {
+      openNpc(t === '1' ? (nearNpc?.key || 'eldrin') : t);
+      // 화면 확인용: 루나의 마법서 탭을 바로 연다 (?tab=grim)
+      if (params.get('tab')) { uiLuna.tab = params.get('tab'); openLuna(); }
+    }, 220);
   }
   toast('아케인 마을 — NPC에게 다가가 F로 대화 · 탑 입구로 가면 던전', 4000);
   syncHud();
@@ -3529,6 +3678,7 @@ function startRun(fresh = true) {
 function updgradeAfterJob() {
   updateHeroGear();
   buildSkillBar();
+  syncMobileSlots();
 }
 
 function restart() {
@@ -3571,6 +3721,7 @@ let fpsFrames = 0, fpsT = performance.now();
 
 // ?floor=N starts on a given floor (handy for checking bosses) · ?fps shows a frame counter
 const params = new URLSearchParams(location.search);
+if (params.has('mark')) document.title = 'MODLOADED';
 const debugFloor = clamp(parseInt(params.get('floor') || '1', 10) || 1, 1, 60);
 const debugGod = params.has('god');
 const debugAuto = params.has('auto');
@@ -3592,7 +3743,17 @@ function loop(now) {
   let steps = 0;
   while (acc >= STEP && steps < 5) {
     acc -= STEP; steps++;
-    if (S.mode === 'playing' || S.mode === 'title' || S.mode === 'dead') tick(STEP);
+    if (S.mode === 'playing' || S.mode === 'title' || S.mode === 'dead') {
+      try { tick(STEP); }
+      catch (err) {
+        if (!window.__TICK_ERR) {
+          window.__TICK_ERR = 1;
+          const box = document.getElementById('bootErr');
+          if (box) { box.style.display = 'block'; box.textContent = 'TICK FAIL: ' + ((err && err.stack) || err); }
+          console.error('[tick]', err);
+        }
+      }
+    }
   }
   if (steps === 5) acc = 0;
   if (S.mode === 'paused') { renderer.render(scene, camera); }
@@ -3608,8 +3769,6 @@ function loop(now) {
     bv.style.display = a > 0.02 ? 'block' : 'none';
   }
   renderer.render(scene, camera);
-  if (S.mode === 'playing' && !S.boss) $('boss').classList.remove('show');
-  fpsFrames++;
   if (now - fpsT > 1000) {
     const fps = Math.round(fpsFrames * 1000 / (now - fpsT));
     const el = document.getElementById('fps');
@@ -3621,40 +3780,40 @@ function loop(now) {
 function tick(dt) {
   const T = performance.now() / 1000;
   if (S.hitstop > 0) { S.hitstop -= dt; dt *= 0.15; }
-  animateRoom(getRoom(), T, dt);
+  animateRoom(getRoom(), T, dt, camera);
   if (S.mode === 'playing') {
     updatePlayer(dt);
     if (S.zone === 'town') {
       updateTown(dt);
       animateTown(townGroup, camera, T, dt);
       updateCamera(dt);
-      particles.update(dt);
+      particles.update(dt, camera);
       tele.update(dt);
       MULTI.update(dt);
     } else if (S.zone === 'duel') {
       DUEL.update(dt);
       updateCamera(dt);
-      particles.update(dt);
+      particles.update(dt, camera);
       tele.update(dt);
     } else {
       updateEnemies(dt);
       updateProjectiles(dt);
       updatePickups(dt);
-      updateSpikes(dt);
-      updateZones(dt);
+      updateSpellFx(dt);
       updateDebuffs(dt);
       if (S.zone === 'underdeep') updateDeep(dt);
       else updateFloorLogic(dt);
       updateCamera(dt);
-      particles.update(dt);
+      particles.update(dt, camera);
       tele.update(dt);
       MULTI.update(dt);
     }
   } else {
     if (view === 'third') camYaw += dt * 0.08;
     updateCamera(dt);
-    particles.update(dt);
+    particles.update(dt, camera);
   }
+  impacts.update(dt, camera);
   camDist = lerp(camDist, camTargetDist, 1 - Math.pow(0.0005, dt));
   mmT -= dt;
   if (mmT <= 0) { drawMinimap(); mmT = 0.1; }
@@ -3673,6 +3832,35 @@ setView(params.get('view') === 'third' ? 'third' : view, true);
 if (view === 'third') hero.visible = true;
 MULTI.attach(scene);
 DUEL.attach(scene);
+SPELLFX.attach(scene);
+// 마법 엔진이 게임 내부를 쓰도록 연결 (순환 import 회피)
+SPELLFX.setHooks({
+  state: () => S,
+  targets: () => (S.boss ? [...enemies, S.boss].filter(Boolean) : enemies.filter(Boolean)),
+  damage: (e, dmg, color, crit, knock, src) => damageEnemy(e, dmg, color, crit, knock, src),
+  fireProjectile: (o, d, opt) => fireProjectile(o, d, opt),
+  nearestEnemy: (maxD, from) => {
+    if (!from) return nearestEnemy(maxD);
+    let best = null, bd = (maxD || 26) ** 2;
+    for (const e of (S.boss ? [...enemies, S.boss] : enemies)) {
+      if (!e || e.dead) continue;
+      const dd = (e.g.position.x - from.x) ** 2 + (e.g.position.z - from.z) ** 2;
+      if (dd < bd) { bd = dd; best = e; }
+    }
+    return best;
+  },
+  particles,
+  impact: (pos, color, size, big) => impacts.spawn(pos, color, size, big),
+  telegraph: (x, z, r, dur, col) => tele.show(x, z, r, dur, typeof col === 'number' ? col : 0xff5a3d),
+  toast, flash, addShake, hitstop,
+  sfx: (k) => { if (typeof sfx[k] === 'function') sfx[k](); },
+  floatText,
+  gainMast,
+  aimFromPointer,
+  syncSkillCds: () => syncSkillCds(),
+  syncHud: () => syncHud(),
+});
+
 requestAnimationFrame(loop);
 
 // expose a couple of helpers for the modal close button
@@ -3681,7 +3869,7 @@ window.__closeModal = closeModal;
 // test hooks (only reachable from this page's own console/automation)
 window.__arcane = { S, enemies };
 
-// ---- 자동 업데이트: 새 버전 배포를 감지하면 안전할 때(타이틀/마을/사망) 새로고침 ----
+// ---- 자동 업데이트: 새 버전 배포 감지 시 안전할 때(타이틀/마을/사망) 새로고침 ----
 (function autoUpdate3D(){
   if(!/^https?:$/.test(location.protocol)) return;
   const cur = +window.AT3D_VER || 0;
@@ -3765,8 +3953,9 @@ function pickElement(el) {
   const e = ELEMENT_BY_ID[el];
   if (!e) return;
   S.aff = [el];
-  S.grim = { arrow: 1, [el]: 1 };
-  S.slots = [el, null, null, null, null, null, null, null];
+  const starter = startSpellFor(el);
+  S.grim = { arrow: 1, [starter]: 1 };
+  S.slots = [starter, null, null, null, null, null, null, null];
   S.circle = 1;
   S.spell = null;
   recalcStats(true);
@@ -3837,6 +4026,7 @@ if (params.has('play') && !params.has('selftest')) {
       if (params.has('floor')) enterDungeon(debugFloor || 1);
     } catch (err) {
       console.error('[play]', err);
+      document.title = 'PLAYFAIL ' + ((err && err.message) || err);
       const box = document.getElementById('bootErr');
       if (box) { box.style.display = 'block'; box.textContent = 'PLAY FAIL: ' + ((err && err.stack) || err); }
     }
@@ -3933,7 +4123,10 @@ if (params.has('selftest')) {
       ok('job unlock at Lv.10', jobBtns.length === 8, jobBtns.length + ' jobs');
       closeModal();
       chooseJob('fire');
-      ok('job applied + skills equip', S.job === 'fire' && jobSkills().length === 3, S.job + ' ' + jobSkills().map(s => s.name).join('/'));
+      ok('job applied + skills equip', S.job === 'fire' && jobSkills().length === 3, S.job + ' ' + jobSkills().map(s => s.n).join('/'));
+      const jobSlots = (S.slots || []).slice(5, 8);
+      ok('job spells auto-slotted', jobSlots.filter(Boolean).length === 3, jobSlots.join(','));
+      ok('job grants grim', !!S.grim.jfNova && !!S.grim.jfMeteor && !!S.grim.jfPhoenix, Object.keys(S.grim).length + ' books');
       ok('skill bar has 8 slots', $('skills').querySelectorAll('.skill').length === 9, $('skills').querySelectorAll('.skill').length + ' buttons');
 
       // potion shop
@@ -3991,6 +4184,44 @@ if (params.has('selftest')) {
       ok('enhance cost grows with level', enhCost({ up: 5, rarity: 2, level: 20 }) > enhCost({ up: 0, rarity: 2, level: 20 }));
       closeModal();
 
+      // ---------- 마법서: 제작 → 장착 → 강화 (2D 루나 상점과 같은 흐름)
+      // 뒤에 오는 속성 마법 검사가 좌표·슬롯을 쓰므로, 이 구간 상태는 끝나고 되돌린다.
+      const grimBak = { job: S.job, circle: S.circle, grim: S.grim, slots: S.slots, gold: S.gold, ess: S.ess };
+      S.job = null; S.circle = 9;
+      S.grim = { arrow: 1 }; S.slots = [null, null, null, null, null, null, null, null];
+      S.gold = 50000; S.ess = 200;
+      recalcStats(true);
+      const cRef = SPELL_BY_ID.arrow;
+      ok('grim shop html renders', typeof grimShopHtml() === 'string' && grimShopHtml().length > 100);
+      const cc = craftCost(cRef);
+      const grimGold = S.gold, grimEss = S.ess;
+      craftSpell(cRef.id);
+      ok('craft spell learns book', (S.grim || {})[cRef.id] === 1, `${cRef.id} Lv.${(S.grim || {})[cRef.id]}`);
+      ok('craft spell charges cost', S.gold === grimGold - cc.gold && S.ess === grimEss - cc.ess, `gold ${grimGold}->${S.gold} ess ${grimEss}->${S.ess}`);
+      // 2D와 같이 제작하면 빈 슬롯에 바로 들어간다
+      ok('craft auto-equips into slot', (S.slots || []).includes(cRef.id), S.slots.map(x => x || '—').join(','));
+      toggleSlot(cRef.id);
+      ok('unequip clears the slot', !(S.slots || []).includes(cRef.id), S.slots.map(x => x || '—').join(','));
+      toggleSlot(cRef.id);
+      ok('equip puts spell back in a slot', (S.slots || []).includes(cRef.id), S.slots.map(x => x || '—').join(','));
+      const dmg1 = spellDmg(cRef, 1, S.atk), dmg10 = spellDmg(cRef, 10, S.atk);
+      ok('spell damage scales +12% per level', dmg1 > 0 && Math.abs(dmg10 / dmg1 - 2.08) < 0.02, `${Math.round(dmg1)} -> ${Math.round(dmg10)}`);
+      const gp = S.gold, ep = S.ess;
+      const ec = spellEnhCost(cRef, 1);
+      enhanceSpell(cRef.id);
+      ok('enhance spell raises level', (S.grim || {})[cRef.id] === 2, 'Lv.' + (S.grim || {})[cRef.id]);
+      ok('enhance spell charges cost', S.gold === gp - ec.gold && S.ess === ep - ec.ess, `gold ${gp}->${S.gold} ess ${ep}->${S.ess}`);
+      // 서클 제한: 1서클 캐릭터는 9서클 마법을 쓸 수 없다
+      S.circle = 1;
+      const high = SPELLS.find(s => s && s.c === 9 && !(s.o && s.o.job));
+      ok('high circle spell blocked at circle 1', !spellCircleOk(high, S), high.c + '서클 ' + high.n);
+      ok('all 100 spells present', SPELLS.length === 100, SPELLS.length + ' spells');
+      S.job = grimBak.job; S.circle = grimBak.circle; S.grim = grimBak.grim; S.slots = grimBak.slots;
+      S.gold = grimBak.gold; S.ess = grimBak.ess;
+      recalcStats(true);
+      buildSkillBar();
+      closeModal();
+
       // ---- 4단계: 상점 · NPC 5종
       S.ess = 0; S.ore = 20; S.gold = 200000; S.deepest = 12;
       openThorgan();
@@ -4028,18 +4259,25 @@ if (params.has('selftest')) {
       ok('enter dungeon', S.zone === 'dungeon' && enemies.length > 0, S.zone + ' ' + enemies.length + ' enemies');
       ok('start floor', S.floor === debugFloor, 'floor ' + S.floor + ' mode ' + S.mode);
 
-      // job skill casts
+      // 슬롯 시전 — 2차 전직 마법 3종이 6~8번 슬롯에 있고, 숫자키로 시전된다
+      const castDbg = (i) => `slot${i}=${S.slots[i]} lv=${S.level} c=${S.circle} mp=${Math.round(S.mp)}/${Math.round(S.maxMp)} cd=${JSON.stringify(S.cooldowns)}`;
+      // 고서클 마법은 마나가 넉넉해야 시전된다 (2D와 같은 규칙). 검사용으로 최대 마나를 채운다.
+      recalcStats(true); S.mp = S.maxMp; S.cooldowns = {};
+      castSlot(5); stepSim(0.6);
+      ok('job skill 1 casts', (S.cooldowns.jfNova || 0) > 0, castDbg(5));
       S.mp = S.maxMp; S.cooldowns = {};
-      castJobSkill(0); stepSim(0.6);
-      ok('job skill 1 casts', (S.cooldowns.jfNova || 0) > 0);
+      castSlot(6); stepSim(0.4);
+      ok('job skill 2 casts', (S.cooldowns.jfMeteor || 0) > 0, castDbg(6));
       S.mp = S.maxMp; S.cooldowns = {};
-      castJobSkill(1); stepSim(0.4);
-      ok('job skill 2 casts', (S.cooldowns.jfMeteor || 0) > 0);
-      S.mp = S.maxMp; S.cooldowns = {};
-      castJobSkill(2); stepSim(0.3);
-      ok('job skill 3 casts', (S.cooldowns.jfPhoenix || 0) > 0);
+      castSlot(7); stepSim(0.3);
+      ok('job skill 3 casts', (S.cooldowns.jfPhoenix || 0) > 0, castDbg(7));
 
-      // basic attack + skills
+      // 기본 공격 + 속성 마법 — 전직하면 선택 속성만 쓸 수 있으므로(2D와 같음)
+      // 이 구간은 전직 전 상태로 되돌려 검사한다.
+      const jobBak = S.job;
+      S.job = null; S.circle = 9;  // 9서클은 모든 속성을 다룬다
+      recalcStats(true); S.mp = S.maxMp;
+      buildSkillBar();
       S.pos.set(0, 0, 6);
       // 앞선 직업 마법에 이미 죽은 몬스터가 있을 수 있으므로 살아 있는 개체를 고른다
       let near = enemies.find(e => e && !e.dead);
@@ -4055,23 +4293,32 @@ if (params.has('selftest')) {
       ok('magic arrow damages', near.hp < hp0, `hp ${hp0} -> ${Math.round(near.hp)}`);
 
       S.cooldowns = {}; S.mp = S.maxMp;
-      castSkill(0); stepSim(0.6);
-      const fireUsed = S.cooldowns.fire > 0;
-      ok('fire skill casts', fireUsed);
+      // 슬롯 0에 원하는 마법서를 넣고 시전하면 그 마법의 쿨타임이 돈다
+      S.slots[0] = 'fire'; S.grim.fire = 1;
+      castSlot(0); stepSim(0.6);
+      ok('fire skill casts', (S.cooldowns.fire || 0) > 0);
       S.cooldowns = {}; S.mp = S.maxMp;
-      const before2 = enemies.reduce((a, e) => a + e.hp, 0);
-      castSkill(1); stepSim(0.5);
-      ok('ice skill casts', (S.cooldowns.ice || 0) > 0);
+      S.slots[0] = 'iceArrow'; S.grim.iceArrow = 1;
+      castSlot(0); stepSim(0.5);
+      ok('ice skill casts', (S.cooldowns.iceArrow || 0) > 0);
       S.cooldowns = {}; S.mp = S.maxMp;
-      castSkill(2); stepSim(0.3);
-      ok('bolt skill casts', (S.cooldowns.bolt || 0) > 0);
+      S.slots[0] = 'lightning'; S.grim.lightning = 1;
+      castSlot(0); stepSim(0.3);
+      ok('bolt skill casts', (S.cooldowns.lightning || 0) > 0);
       S.cooldowns = {}; S.mp = S.maxMp;
-      castSkill(3); stepSim(0.5);
-      ok('earth skill casts', (S.cooldowns.earth || 0) > 0);
+      S.slots[0] = 'rock'; S.grim.rock = 1;
+      castSlot(0); stepSim(0.5);
+      ok('earth skill casts', (S.cooldowns.rock || 0) > 0);
       S.hp = S.maxHp * 0.5; S.cooldowns = {}; S.mp = S.maxMp;
       const hpBefore = S.hp;
-      castSkill(4); stepSim(0.2);
+      S.slots[0] = 'heal'; S.grim.heal = 1;
+      castSlot(0); stepSim(0.2);
       ok('heal restores hp', S.hp > hpBefore, `${Math.round(hpBefore)} -> ${Math.round(S.hp)}`);
+
+      // 작업한 슬롯·직업 상태를 되돌린다
+      S.job = jobBak; S.circle = 9;
+      recalcStats(true);
+      buildSkillBar();
 
       // teleport moves the player
       const px = S.teleCd = 0; const before = S.pos.clone();
