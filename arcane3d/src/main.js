@@ -281,7 +281,11 @@ canvas.addEventListener('pointerdown', e => {
   if (S.mode !== 'playing') return;
   if (e.button === 0) {
     if (e.pointerType === 'touch') return;
-    fireHeld = true;
+    // 클릭 한 번 = 한 발 (누르고 있어도 계속 쏘지 않는다)
+    if (document.pointerLockElement === canvas || view !== 'first') {
+      if (S.zone === 'duel') DUEL.shoot();
+      else if (S.zone === 'dungeon' || S.zone === 'underdeep') { aimFromPointer(); basicAttack(true); }
+    }
     // first person: grab the mouse so moving it turns the view (FPS style)
     if (view === 'first' && document.pointerLockElement !== canvas && performance.now() > lockPausedUntil) {
       canvas.requestPointerLock?.();
@@ -1933,10 +1937,7 @@ function updatePlayer(dt) {
   if (view === 'third') hero.visible = S.invuln > 0 ? Math.floor(performance.now() / 70) % 2 === 0 || S.invuln < 0.15 : true;
 
   // 클릭(누르고 있기)하면 바라보는 방향으로 공격. 자동 모드면 클릭 없이도 바라보는 방향으로 계속 쏜다.
-  if (fireHeld) {
-    if (S.zone === 'duel') DUEL.shoot();
-    else if (S.zone === 'dungeon' || S.zone === 'underdeep') basicAttack();
-  } else if (S.autoAim && (S.zone === 'dungeon' || S.zone === 'underdeep')) {
+  if (S.autoAim && (S.zone === 'dungeon' || S.zone === 'underdeep')) {
     basicAttack();
   }
   syncSkillCds();
