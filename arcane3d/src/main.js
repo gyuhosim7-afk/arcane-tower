@@ -2101,7 +2101,8 @@ function updateEnemies(dt) {
       g.rotation.z = Math.sin(e.walk * 0.8) * 0.06;
     } else {
       g.position.y = 0;
-      g.rotation.z = Math.sin(e.walk * 3.4) * 0.04;
+      g.rotation.z = g.userData.walkAnim ? 0 : Math.sin(e.walk * 3.4) * 0.04;
+      if (g.userData.walkAnim) g.userData.walkAnim(e.walk);
     }
     if (e.flash <= 0) {
       g.traverse(o => { if (o.isMesh && o.material?.emissive) o.material.emissiveIntensity = e.elite ? 0.9 : 0.45; });

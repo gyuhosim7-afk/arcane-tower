@@ -1,7 +1,7 @@
 // Low-poly art factory: meshes, tower room, particles, telegraphs.
 import * as THREE from '../vendor/three/three.module.js';
 import { updateModels } from './toon.js';
-import { createDarkSlime } from './dark.js';
+import { createDarkSlime, createDarkBat, createDarkSkeleton } from './dark.js';
 import { makeSpriteObject, ENEMY_SPRITES, BOSS_SPRITES, DEEP_BOSS_SPRITES, hoodPal, R } from './pixels.js';
 export { faceCamera } from './pixels.js';
 
@@ -268,10 +268,10 @@ export function tintHero(g, robeHex, trimHex) {
 
 // ---------- pixel enemies (원작 2D 도트를 3D로 세운다) ----------
 export function createEnemyMesh(type) {
-  if (type === 'slime') {
-    // 툰 셰이딩 3D 모델 (픽셀 대신)
-    const g = createDarkSlime();
-    g.userData.baseY = 0; g.userData.fly = false;
+  if (type === 'slime' || type === 'bat' || type === 'skeleton') {
+    // 디아블로풍 3D 모델 (픽셀 대신)
+    const g = type === 'bat' ? createDarkBat() : type === 'skeleton' ? createDarkSkeleton() : createDarkSlime();
+    g.userData.baseY = 0; g.userData.fly = type === 'bat';
     const hg = glowSprite(0xffffff, 1.6);
     hg.position.y = 0.8; hg.material.opacity = 0; g.add(hg);
     g.userData.hitGlow = hg;
