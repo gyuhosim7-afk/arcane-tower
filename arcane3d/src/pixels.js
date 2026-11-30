@@ -238,11 +238,14 @@ export function voxelGeometry(rows, map, opts = {}) {
 
 // ---------- 툰 셰이딩 (만화풍 명암 3단 + 가장자리 빛) ----------
 // 장면 조명과 상관없이 카메라 기준 고정 빛을 써서 어두운 던전에서도 또렷하게 보인다.
+// ---------- 다크 판타지 재질 (디아블로 느낌) ----------
+// 어둡고 칙칙한 바탕 + 칸마다 거친 얼룩 + 밝은 색(눈·불꽃)만 이글거리게 + 뒤에서 비치는 붉은 테두리 빛
 export function toonMaterial(opts = {}) {
   const m = new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
       color: { value: new THREE.Color(1, 1, 1) },
-      rimColor: { value: new THREE.Color(opts.rim ?? 0xfff2d6) },
+      rimColor: { value: new THREE.Color(opts.rim ?? 0xff3a1a) },
+      uDark: { value: opts.dark ?? 0.9 },
     }]),
     vertexColors: true,
     side: THREE.DoubleSide,
@@ -251,9 +254,9 @@ export function toonMaterial(opts = {}) {
     vertexShader: `
       #include <common>
       #include <fog_pars_vertex>
-      varying vec3 vCol; varying vec3 vN; varying vec3 vV;
+      varying vec3 vCol; varying vec3 vN; varying vec3 vV; varying vec3 vP;
       void main() {
-        vCol = color;
+        vCol = color; vP = position;
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
         vN = normalize(normalMatrix * normal);
         vV = normalize(-mvPosition.xyz);
@@ -263,17 +266,28 @@ export function toonMaterial(opts = {}) {
     fragmentShader: `
       #include <common>
       #include <fog_pars_fragment>
-      uniform vec3 color; uniform vec3 rimColor;
-      varying vec3 vCol; varying vec3 vN; varying vec3 vV;
+      uniform vec3 color; uniform vec3 rimColor; uniform float uDark;
+      varying vec3 vCol; varying vec3 vN; varying vec3 vV; varying vec3 vP;
       void main() {
         vec3 n = normalize(vN);
         if (!gl_FrontFacing) n = -n;
-        vec3 L = normalize(vec3(-0.45, 0.75, 0.55));
+        vec3 base = vCol * color;
+        float mx = max(base.r, max(base.g, base.b)), mn = min(base.r, min(base.g, base.b));
+        float lum = dot(base, vec3(0.299, 0.587, 0.114));
+        float sat = mx > 0.001 ? (mx - mn) / mx : 0.0;
+        // 밝고 진한 색(눈·불꽃·마력)은 스스로 빛난다
+        float glow = step(0.78, mx) * step(0.42, sat);
+        float grit = fract(sin(dot(floor(vP + 0.001), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+        vec3 grim = mix(vec3(lum), base, 0.6) * uDark * (0.85 + 0.28 * grit) + base * 0.18;
+        grim *= vec3(1.0, 0.95, 0.9); // 살짝 따뜻하고 탁하게
+        vec3 L = normalize(vec3(-0.45, 0.8, 0.45));
         float d = dot(n, L);
-        float band = d > 0.5 ? 1.08 : (d > -0.05 ? 0.82 : 0.6);
-        float rim = 1.0 - max(dot(n, normalize(vV)), 0.0);
-        rim = smoothstep(0.62, 0.7, rim) * step(0.0, d + 0.3);
-        vec3 c = vCol * color * band + rimColor * rim * 0.22;
+        float light = mix(0.6, 1.1, smoothstep(-0.35, 0.6, d));
+        vec3 c = grim * light;
+        c = mix(c, base * 1.45, glow);
+        // 뒤에서 비치는 붉은 테두리 빛
+        float fr = 1.0 - max(dot(n, normalize(vV)), 0.0);
+        c += rimColor * smoothstep(0.5, 0.85, fr) * (1.0 - max(d, 0.0)) * 0.6;
         gl_FragColor = vec4(c, 1.0);
         #include <fog_fragment>
       }`,
@@ -285,10 +299,11 @@ export function toonMaterial(opts = {}) {
 // 픽셀 그림을 입체 조각으로 만들어 씬에 세운다 (앞·옆·뒤 모두 보임)
 export function makeSpriteObject(rows, map, height = 2, opts = {}) {
   const geo = voxelGeometry(rows, map, opts);
-  if (opts.toon && !geo.attributes.normal) geo.computeVertexNormals();
+  const dark = opts.flat !== true;
+  if (dark && !geo.attributes.normal) geo.computeVertexNormals();
   const w = Math.max(...rows.map(r => r.length));
   const s = height / rows.length;
-  const material = opts.toon ? toonMaterial(opts) : new THREE.MeshBasicMaterial({
+  const material = dark ? toonMaterial(opts) : new THREE.MeshBasicMaterial({
     vertexColors: true, side: THREE.DoubleSide, toneMapped: false, ...(opts.mat || {}),
   });
   const mesh = new THREE.Mesh(geo, material);

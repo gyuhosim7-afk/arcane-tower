@@ -341,11 +341,17 @@
     #toasts{display:none}
     .keys{display:none}
   }
+/* 터치 기기는 오른쪽 숫자 버튼(1~8)으로 마법을 쓰므로 아래 스킬바는 숨긴다 (겹침·잘림 방지) */
+body.touch #skills{display:none}
+.atk i{display:none}
+/* 다크 판타지 색보정: 채도 낮추고 대비 올리고 가장자리 어둡게 */
+#cv{filter:sepia(.35) saturate(.85) contrast(1.15) brightness(.9) hue-rotate(-8deg)}
+#grade{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 55%,rgba(0,0,0,0) 45%,rgba(10,2,2,.55) 80%,rgba(0,0,0,.85) 100%)}
 </style>
 </head>
 <body>
-<script>window.AT3D_VER=11;</script>
-<div id="stage"><canvas id="cv"></canvas></div>
+<script>window.AT3D_VER=12;</script>
+<div id="stage"><canvas id="cv"></canvas><div id="grade"></div></div>
 <div id="scan"></div>
 
 <div id="hud">
@@ -408,7 +414,7 @@
 
   <div id="mobile">
     <div class="stick" id="stickL"><i></i><span class="lb">이동</span></div>
-    <button class="atk" id="mAtk"><i></i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20 14 10"/><circle cx="16.5" cy="7.5" r="4"/><path d="M16.5 3.5v8M12.5 7.5h8" opacity=".7"/></svg><span>조준·공격</span></button>
+    <button class="atk" id="mAtk"><i></i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20 14 10"/><circle cx="16.5" cy="7.5" r="4"/><path d="M16.5 3.5v8M12.5 7.5h8" opacity=".7"/></svg><span>공격</span></button>
     <div id="mbtns">
       <div id="mActs">
         <button class="mb" id="mAct">대화<br>F</button>

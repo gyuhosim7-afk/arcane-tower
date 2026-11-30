@@ -274,7 +274,7 @@ addEventListener('keyup', e => {
   keys.delete(e.code);
   if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') shiftHeld = false;
 });
-addEventListener('blur', () => { keys.clear(); fireHeld = false; shiftHeld = false; });
+addEventListener('blur', () => { keys.clear(); fireHeld = false; shiftHeld = false; S.touchFire = false; });
 
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('pointerdown', e => {
@@ -358,40 +358,40 @@ function setupStick(el, vec, onEnd) {
 }
 setupStick($('stickL'), S.moveInput);
 
-// 오른쪽 패드 — 조준 스틱과 공격 버튼을 하나로 합쳤다.
-// 끌면 조준 방향이 바뀌고, 거의 안 움직인 채 떼면 공격이 나간다.
+// 오른쪽 공격 버튼 — 누르고 있는 동안 바라보는 방향으로 계속 공격한다.
+// 누른 채로 손가락을 끌면 화면(시선)이 그쪽으로 돈다.
 if ($('mAtk')) {
   const pad = $('mAtk');
-  const knob = pad.querySelector('i');
-  const R = 34;
-  let id = null, cx = 0, cy = 0, moved = 0;
+  let id = null, lx = 0, ly = 0;
   pad.addEventListener('pointerdown', e => {
     if (S.mode !== 'playing') return;
-    id = e.pointerId; moved = 0;
+    id = e.pointerId; lx = e.clientX; ly = e.clientY;
     pad.setPointerCapture?.(id);
-    const r = pad.getBoundingClientRect();
-    cx = r.left + r.width / 2; cy = r.top + r.height / 2;
-    S.hasTouchAim = true;
+    S.touchFire = true;
+    if (view !== 'first') S.aim = Math.atan2(-Math.sin(camYaw), -Math.cos(camYaw));
+    if (S.zone === 'duel') DUEL.shoot();
+    else if (S.zone === 'dungeon' || S.zone === 'underdeep') basicAttack(true);
     e.preventDefault();
   });
   pad.addEventListener('pointermove', e => {
     if (e.pointerId !== id) return;
-    let dx = e.clientX - cx, dy = e.clientY - cy;
-    const d = Math.hypot(dx, dy);
-    moved = Math.max(moved, d);
-    if (d > R) { dx = dx / d * R; dy = dy / d * R; }
-    knob.style.transform = `translate(${dx}px,${dy}px)`;
-    S.touchAim.set(dx / R, -dy / R);
+    const dx = e.clientX - lx, dy = e.clientY - ly;
+    lx = e.clientX; ly = e.clientY;
+    if (Math.abs(dx) > 80 || Math.abs(dy) > 80) return;
+    if (view === 'first') {
+      S.aim -= dx * 0.005;
+      fpPitch = clamp(fpPitch - dy * 0.0036, -0.75, 0.72);
+    } else {
+      camYaw -= dx * 0.007;
+      camPitch = clamp(camPitch + dy * 0.005, 0.16, 1.15);
+      S.aim = Math.atan2(-Math.sin(camYaw), -Math.cos(camYaw));
+    }
     e.preventDefault();
   });
   const end = e => {
     if (e.pointerId !== id) return;
     id = null;
-    knob.style.transform = 'translate(0,0)';
-    // 거의 안 끌었으면 탭 = 공격
-    if (moved < 12 && S.mode === 'playing') { S.attackCd = 0; basicAttack(true); }
-    S.touchAim.set(0, 0);
-    S.hasTouchAim = false;
+    S.touchFire = false;
   };
   pad.addEventListener('pointerup', end);
   pad.addEventListener('pointercancel', end);
@@ -1937,7 +1937,11 @@ function updatePlayer(dt) {
   if (view === 'third') hero.visible = S.invuln > 0 ? Math.floor(performance.now() / 70) % 2 === 0 || S.invuln < 0.15 : true;
 
   // 클릭(누르고 있기)하면 바라보는 방향으로 공격. 자동 모드면 클릭 없이도 바라보는 방향으로 계속 쏜다.
-  if (S.autoAim && (S.zone === 'dungeon' || S.zone === 'underdeep')) {
+  if (S.touchFire && S.mode === 'playing') {
+    // 모바일 공격 버튼을 누르고 있는 동안 계속 공격
+    if (S.zone === 'duel') DUEL.shoot();
+    else if (S.zone === 'dungeon' || S.zone === 'underdeep') basicAttack(true);
+  } else if (S.autoAim && (S.zone === 'dungeon' || S.zone === 'underdeep')) {
     basicAttack();
   }
   syncSkillCds();

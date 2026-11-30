@@ -219,7 +219,7 @@ function shineTexture() {
 
 // ---------- 몸 모양: 아래가 퍼지고 위가 살짝 말려 올라간 물방울 ----------
 let slimeGeo = null;
-function slimeBodyGeo() {
+export function slimeBodyGeo() {
   if (slimeGeo) return slimeGeo;
   // 옆모습 곡선을 그려서 돌려 만든다 (바닥은 넓게 퍼지고, 위는 둥글다가 작은 꼭지)
   const prof = [

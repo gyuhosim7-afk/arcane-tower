@@ -138,7 +138,7 @@ export function buildTown(scene) {
   ];
   for (const s of spots) {
     const def = NPC_DEFS[s.key];
-    const ng = makeSpriteObject(def.rows(), def.map, def.h, { glow: 0.2, shadow: false });
+    const ng = makeSpriteObject(def.rows(), def.map, def.h, { glow: 0.2, shadow: false, dark: 1.15 });
     const wrap = new THREE.Group();
     wrap.add(ng);
     wrap.position.set(s.x, 0, s.z);

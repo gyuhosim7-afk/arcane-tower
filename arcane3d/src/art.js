@@ -1,6 +1,7 @@
 // Low-poly art factory: meshes, tower room, particles, telegraphs.
 import * as THREE from '../vendor/three/three.module.js';
-import { createToonSlime, updateModels } from './toon.js';
+import { updateModels } from './toon.js';
+import { createDarkSlime } from './dark.js';
 import { makeSpriteObject, ENEMY_SPRITES, BOSS_SPRITES, DEEP_BOSS_SPRITES, hoodPal, R } from './pixels.js';
 export { faceCamera } from './pixels.js';
 
@@ -230,7 +231,7 @@ let heroSprite = null;
 export function createPlayer() {
   const g = new THREE.Group();
   const pal = hoodPal(['#6c4c8e', '#44306c', '#22163a', '#d070ff'], '#c9a6ff');
-  heroSprite = makeSpriteObject(R.hood, pal, 2.3, { glow: 0.18, shadow: false });
+  heroSprite = makeSpriteObject(R.hood, pal, 2.3, { glow: 0.18, shadow: false, dark: 1.9 });
   g.add(heroSprite);
 
   // 이름은 예전 3D 모델과 맞춰 둔다 (장비 색·애니메이션이 이 객체들을 쓴다)
@@ -269,7 +270,7 @@ export function tintHero(g, robeHex, trimHex) {
 export function createEnemyMesh(type) {
   if (type === 'slime') {
     // 툰 셰이딩 3D 모델 (픽셀 대신)
-    const g = createToonSlime();
+    const g = createDarkSlime();
     g.userData.baseY = 0; g.userData.fly = false;
     const hg = glowSprite(0xffffff, 1.6);
     hg.position.y = 0.8; hg.material.opacity = 0; g.add(hg);
@@ -289,7 +290,7 @@ export function createEnemyMesh(type) {
 
 export function createBossMesh(tier = 0) {
   const spec = BOSS_SPRITES[tier % BOSS_SPRITES.length];
-  const g = makeSpriteObject(spec.rows(), spec.map, spec.h || 4.4, { glow: 0.3, toon: true });
+  const g = makeSpriteObject(spec.rows(), spec.map, spec.h || 4.4, { glow: 0.3, toon: true, dark: 0.66 });
   const color = [0x8f7bff, 0xff6a3d, 0x5fc8ff, 0xffe36e, 0x9bd45e][tier % 5];
   const glow = glowSprite(color, 7.5); glow.position.y = (spec.h || 4.4) * 0.5; g.add(glow);
   const light = new THREE.PointLight(color, 12, 18, 2); light.position.y = (spec.h || 4.4) * 0.6; g.add(light);
@@ -299,7 +300,7 @@ export function createBossMesh(tier = 0) {
 
 export function createDeepBossMesh(key) {
   const spec = DEEP_BOSS_SPRITES[key] || DEEP_BOSS_SPRITES.dreadMarshal;
-  const g = makeSpriteObject(spec.rows(), spec.map, spec.h || 4.6, { glow: 0.3, toon: true });
+  const g = makeSpriteObject(spec.rows(), spec.map, spec.h || 4.6, { glow: 0.3, toon: true, dark: 0.62 });
   const color = DEEP_BOSS_COLORS[key] || 0xc94cff;
   const glow = glowSprite(color, 8); glow.position.y = (spec.h || 4.6) * 0.5; g.add(glow);
   const light = new THREE.PointLight(color, 13, 20, 2); light.position.y = (spec.h || 4.6) * 0.6; g.add(light);

@@ -70,7 +70,7 @@ export function attach(sc) {
 function makeOpponent(el, nick) {
   const grp = new THREE.Group();
   const pal = HERO_PAL[el] || HERO_PAL.dark;
-  const sp = makeSpriteObject(R.hood, hoodPal(pal, '#c9a6ff'), 2.3, { glow: 0.2, shadow: true });
+  const sp = makeSpriteObject(R.hood, hoodPal(pal, '#c9a6ff'), 2.3, { glow: 0.2, shadow: true, dark: 1.15 });
   grp.add(sp);
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.5, 0.7, 18),
