@@ -2,6 +2,7 @@
 import * as THREE from '../vendor/three/three.module.js';
 import { makeSpriteObject, NPC_DEFS, R, hoodPal, PAL } from './pixels.js';
 import { mat, basic, glowSprite, glowTex } from './art.js';
+import { hasModel, makeModel } from './models.js';
 import { THEMES } from './data.js';
 
 export const TOWN_R = 13;
@@ -138,7 +139,14 @@ export function buildTown(scene) {
   ];
   for (const s of spots) {
     const def = NPC_DEFS[s.key];
-    const ng = makeSpriteObject(def.rows(), def.map, def.h, { glow: 0.2, shadow: false, dark: 1.15 });
+    const NPC_MODEL = {
+      eldrin: ['wizard', { tint: 0x3a4a8a, tintK: 0.3 }], luna: ['witch', { tint: 0x2a6a5a, tintK: 0.3 }],
+      thorgan: ['viking', {}], quest: ['ninja', {}], raon: ['elf', {}],
+    };
+    const nm = NPC_MODEL[s.key];
+    const ng = nm && hasModel(nm[0])
+      ? makeModel(nm[0], { height: 2.15, dark: 1.15, rim: 0xffa060, shadow: false, anim: 'idle', ...nm[1] })
+      : makeSpriteObject(def.rows(), def.map, def.h, { glow: 0.2, shadow: false, dark: 1.15 });
     const wrap = new THREE.Group();
     wrap.add(ng);
     wrap.position.set(s.x, 0, s.z);

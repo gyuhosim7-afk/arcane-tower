@@ -29,7 +29,7 @@ import {
   spellIcon, spellColor, startSpellFor,
 } from './spells.js';
 import {
-  IS_MOBILE, makeRenderer, createPlayer, createEnemyMesh, updateModels, createBossMesh, createDeepBossMesh, buildRoom, getRoom,
+  IS_MOBILE, makeRenderer, createPlayer, createEnemyMesh, updateModels, heroAnim, createBossMesh, createDeepBossMesh, buildRoom, getRoom,
   animateRoom, Particles, Telegraphs, ImpactFX, createProjMesh, createPickupMesh, glowSprite, basic, mat,
   resizePixelCanvas, faceCamera, tintHero, ROOM_OBSTACLES, skyGradient,
 } from './art.js';
@@ -875,6 +875,7 @@ function basicAttack(manual = false) {
   // 기본 공격은 항상 수동 조준 — 마우스가 가리키는 쪽(또는 1인칭 시선)으로만 나간다.
   // 자동 조준은 마법에만 쓴다.
   if (!S.hasTouchAim) aimFromPointer();
+  heroAnim('cast', true);
   S.attackCd = 0.34;
   S.castT = 0.12;
   const origin = S.pos.clone().setY(1.3).add(new THREE.Vector3(Math.sin(S.aim), 0, Math.cos(S.aim)).multiplyScalar(0.5));
@@ -1912,6 +1913,7 @@ function updatePlayer(dt) {
   const u = hero.userData;
   hero.position.set(S.pos.x, Math.abs(Math.sin(S.walkT * 5)) * 0.055 + Math.sin(performance.now() / 700) * 0.015, S.pos.z);
   hero.rotation.y = S.facing;
+  heroAnim(move.lengthSq() > 0.01 ? 'run' : 'idle');
   // first-person: bob the staff hand and flash it when casting
   fpH = lerp(fpH, S.castT > 0 ? 1 : 0, 1 - Math.pow(0.0002, dt));
   const bob = Math.sin(S.walkT * 5) * 0.012 * Math.min(1, spd / 4);
@@ -2057,6 +2059,7 @@ function updateEnemies(dt) {
         if (dist < 1.8 && e.atkCd > 2.2) { hurtPlayer(e.dmg * 0.8, 0.5); e.atkCd = 1.2; }
       }
       if (dist < 1.5 + e.radius && e.atkCd <= 0) {
+        g.userData.play?.('attack', true);
         e.atkCd = 1.3;
         hurtPlayer(e.dmg * 0.6, 0.4);
       }
@@ -2075,6 +2078,7 @@ function updateEnemies(dt) {
       }
       g.rotation.y = lerpAngle(g.rotation.y, Math.atan2(dx, dz), 1 - Math.pow(0.001, dt));
       if (dist < 1.5 + e.radius && e.atkCd <= 0) {
+        g.userData.play?.('attack', true);
         e.atkCd = 1.15;
         hurtPlayer(e.dmg * 0.9, 0.5);
         particles.spawn(S.pos.clone().setY(1), new THREE.Color(0xff8a7a), 5, { speed: 3, up: 2, life: 0.35 });

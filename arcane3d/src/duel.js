@@ -2,6 +2,7 @@
 // 마을과 별개의 작은 경기장을 세우고 서버가 중계해 준다.
 import * as THREE from '../vendor/three/three.module.js';
 import { makeSpriteObject, R, hoodPal, HERO_PAL } from './pixels.js';
+import { hasModel, makeModel } from './models.js';
 import { glowSprite } from './art.js';
 import { ELEMENT_BY_ID } from './data.js';
 
@@ -70,7 +71,9 @@ export function attach(sc) {
 function makeOpponent(el, nick) {
   const grp = new THREE.Group();
   const pal = HERO_PAL[el] || HERO_PAL.dark;
-  const sp = makeSpriteObject(R.hood, hoodPal(pal, '#c9a6ff'), 2.3, { glow: 0.2, shadow: true, dark: 1.15 });
+  const sp = hasModel('wizard')
+    ? makeModel('wizard', { height: 2.15, tint: new THREE.Color(pal[0]).getHex(), tintK: 0.4, dark: 1.15, rim: 0xff7a8a, anim: 'idle' })
+    : makeSpriteObject(R.hood, hoodPal(pal, '#c9a6ff'), 2.3, { glow: 0.2, shadow: true, dark: 1.15 });
   grp.add(sp);
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.5, 0.7, 18),
@@ -251,6 +254,7 @@ export function update(dt) {
     DU.o.position.set(DU.ox, Math.abs(Math.sin(performance.now() / 260)) * 0.04, DU.oz);
     const mdx = DU.tx - DU.ox, mdz = DU.tz - DU.oz;
     if (Math.hypot(mdx, mdz) > 0.05) DU.o.rotation.y = Math.atan2(mdx, mdz);
+    DU.o.userData.sp?.userData?.play?.(Math.hypot(mdx, mdz) > 0.05 ? 'run' : 'idle');
     DU.o.userData.ring.material.opacity = 0.45 + Math.sin(performance.now() / 300) * 0.2;
     if (H.camera) {
       const v = new THREE.Vector3(DU.ox, 2.8, DU.oz).project(H.camera());

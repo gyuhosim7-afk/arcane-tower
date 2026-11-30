@@ -2,6 +2,7 @@
 // 마을 접속자·채팅·파티·거래·결투를 3D 마을과 연결한다.
 import * as THREE from '../vendor/three/three.module.js';
 import { makeSpriteObject, R, hoodPal, HERO_PAL } from './pixels.js';
+import { hasModel, makeModel } from './models.js';
 import { Session, itemToServer, itemFromServer } from './account.js';
 import { ELEMENT_BY_ID } from './data.js';
 
@@ -194,7 +195,9 @@ export function update(dt) {
 function makeAvatar(o) {
   const g = new THREE.Group();
   const pal = HERO_PAL[o.el] || HERO_PAL.dark;
-  const sp = makeSpriteObject(R.hood, hoodPal(pal, '#c9a6ff'), 2.3, { glow: 0.16, shadow: true, dark: 1.15 });
+  const sp = hasModel('wizard')
+    ? makeModel('wizard', { height: 2.15, tint: new THREE.Color(pal[0]).getHex(), tintK: 0.4, dark: 1.15, rim: 0xb98cff, anim: 'idle' })
+    : makeSpriteObject(R.hood, hoodPal(pal, '#c9a6ff'), 2.3, { glow: 0.16, shadow: true, dark: 1.15 });
   g.add(sp);
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.46, 0.62, 16),
@@ -262,6 +265,7 @@ function animateAvatars(dt) {
       o.obj.position.y = Math.abs(Math.sin(o.walk * 0.55)) * 0.05;
       if (moving) o.obj.rotation.y = Math.atan2(dx, dz);
       const s = o.obj.userData.sp;
+      s?.userData?.play?.(moving ? 'run' : 'idle');
       if (s) s.position.y = Math.sin(performance.now() / 700 + (o.x + o.z)) * 0.02;
       o.obj.userData.ring.material.opacity = 0.45 + Math.sin(performance.now() / 420) * 0.2;
       faceTags(o, vis);

@@ -30,7 +30,12 @@ if (location.search.includes('diag')) {
     } catch (e) { show('DIAG STOPPED'); }
   })();
 } else {
-  import('./main.js').catch(e => {
+  // 캐릭터 모델(glb)을 먼저 불러온 뒤 게임을 켠다. 실패해도 예전 모델로 계속 진행한다.
+  import('./models.js')
+    .then(m => m.loadModels(new URL('../', import.meta.url).href))
+    .catch(() => {})
+    .then(() => import('./main.js'))
+    .catch(e => {
     show('BOOT FAIL: ' + ((e && e.message) || e));
     if (e && e.stack) show(String(e.stack).split('\n').slice(0, 5).join('\n'));
   });

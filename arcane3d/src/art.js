@@ -1,6 +1,7 @@
 // Low-poly art factory: meshes, tower room, particles, telegraphs.
 import * as THREE from '../vendor/three/three.module.js';
-import { updateModels } from './toon.js';
+import { updateModels as toonUpdate } from './toon.js';
+import { hasModel, makeModel, updateModelAnims } from './models.js';
 import { createDarkSlime, createDarkBat, createDarkSkeleton } from './dark.js';
 import { makeSpriteObject, ENEMY_SPRITES, BOSS_SPRITES, DEEP_BOSS_SPRITES, hoodPal, R } from './pixels.js';
 export { faceCamera } from './pixels.js';
@@ -231,7 +232,9 @@ let heroSprite = null;
 export function createPlayer() {
   const g = new THREE.Group();
   const pal = hoodPal(['#6c4c8e', '#44306c', '#22163a', '#d070ff'], '#c9a6ff');
-  heroSprite = makeSpriteObject(R.hood, pal, 2.3, { glow: 0.18, shadow: false, dark: 1.9 });
+  heroSprite = hasModel('wizard')
+    ? makeModel('wizard', { height: 2.15, tint: 0x6c4c8e, tintK: 0.3, dark: 1.2, rim: 0xb98cff, shadow: false, anim: 'idle' })
+    : makeSpriteObject(R.hood, pal, 2.3, { glow: 0.18, shadow: false, dark: 1.9 });
   g.add(heroSprite);
 
   // 이름은 예전 3D 모델과 맞춰 둔다 (장비 색·애니메이션이 이 객체들을 쓴다)
@@ -262,7 +265,8 @@ export function createPlayer() {
 export function tintHero(g, robeHex, trimHex) {
   if (!heroSprite) return;
   const m = heroSprite.userData.pixelMat;
-  if (m) m.color.set(new THREE.Color(0xffffff).lerp(new THREE.Color(robeHex), 0.35));
+  if (m && heroSprite.userData.model) m.color.set(robeHex);
+  else if (m) m.color.set(new THREE.Color(0xffffff).lerp(new THREE.Color(robeHex), 0.35));
   g.userData.orbGlow.material.color.set(trimHex);
 }
 
@@ -274,6 +278,13 @@ export function createEnemyMesh(type) {
     g.userData.baseY = 0; g.userData.fly = type === 'bat';
     const hg = glowSprite(0xffffff, 1.6);
     hg.position.y = 0.8; hg.material.opacity = 0; g.add(hg);
+    g.userData.hitGlow = hg;
+    return g;
+  }
+  if (type === 'abyssalArcanist' && hasModel('witch')) {
+    const g = makeModel('witch', { height: 2.3, tint: 0x5a2a8a, tintK: 0.6, dark: 0.75, rim: 0xc94cff, anim: 'walk' });
+    g.userData.baseY = 0; g.userData.fly = false;
+    const hg = glowSprite(0xffffff, 1.6); hg.position.y = 1.1; hg.material.opacity = 0; g.add(hg);
     g.userData.hitGlow = hg;
     return g;
   }
@@ -300,7 +311,14 @@ export function createBossMesh(tier = 0) {
 
 export function createDeepBossMesh(key) {
   const spec = DEEP_BOSS_SPRITES[key] || DEEP_BOSS_SPRITES.dreadMarshal;
-  const g = makeSpriteObject(spec.rows(), spec.map, spec.h || 4.6, { glow: 0.3, toon: true, dark: 0.62 });
+  const MODEL_BOSS = {
+    dreadMarshal: ['qknight', { tint: 0x3a2050, tintK: 0.55, dark: 0.7, rim: 0xc94cff }],
+    underdeepLord: ['wizard', { tint: 0x5a1020, tintK: 0.55, dark: 0.7, rim: 0xff3a3a }],
+  };
+  const mb = MODEL_BOSS[key];
+  const g = mb && hasModel(mb[0])
+    ? makeModel(mb[0], { height: spec.h || 4.6, anim: 'walk', ...mb[1] })
+    : makeSpriteObject(spec.rows(), spec.map, spec.h || 4.6, { glow: 0.3, toon: true, dark: 0.62 });
   const color = DEEP_BOSS_COLORS[key] || 0xc94cff;
   const glow = glowSprite(color, 8); glow.position.y = (spec.h || 4.6) * 0.5; g.add(glow);
   const light = new THREE.PointLight(color, 13, 20, 2); light.position.y = (spec.h || 4.6) * 0.6; g.add(light);
@@ -1023,4 +1041,6 @@ export function disposeObject(obj) {
     if (o.material && !o.material.userData?.shared) o.material.dispose?.();
   });
 }
-export { updateModels };
+export function updateModels(dt) { toonUpdate(dt); updateModelAnims(dt); }
+// 주인공 모델 애니메이션 (모델이 없으면 아무 일도 안 한다)
+export function heroAnim(name, once = false) { heroSprite?.userData?.play?.(name, once); }
