@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three/three.module.js';
 import { updateModels as toonUpdate } from './toon.js';
 import { hasModel, makeModel, updateModelAnims } from './models.js';
-import { createDarkSlime, createDarkBat, createDarkSkeleton } from './dark.js';
+import { createDarkSlime, createDarkBat, createDarkSkeleton, createDarkWraith, createDarkWolf, createDarkGolem, createDarkDemon, createDarkTroll, createDarkWisp, createDarkDragon, createSkeletonKing, fitHeight } from './dark.js';
 import { makeSpriteObject, ENEMY_SPRITES, BOSS_SPRITES, DEEP_BOSS_SPRITES, hoodPal, R } from './pixels.js';
 export { faceCamera } from './pixels.js';
 
@@ -281,6 +281,19 @@ export function createEnemyMesh(type) {
     g.userData.hitGlow = hg;
     return g;
   }
+  const CREATURE = {
+    wraith: () => createDarkWraith(),
+    riftfang: () => createDarkWolf(),
+    obsidianGuard: () => createDarkGolem({ color: 0x241c2c, glow: 0xff5a7a, spikes: true }),
+  };
+  if (CREATURE[type]) {
+    const spec0 = ENEMY_SPRITES[type];
+    const g = fitHeight(CREATURE[type](), spec0?.h || 2);
+    g.userData.baseY = 0; g.userData.fly = !!spec0?.fly; g.userData.dark = true;
+    const hg = glowSprite(0xffffff, 1.6); hg.position.y = 0.9; hg.material.opacity = 0; g.add(hg);
+    g.userData.hitGlow = hg;
+    return g;
+  }
   if (type === 'abyssalArcanist' && hasModel('witch')) {
     const g = makeModel('witch', { height: 2.3, tint: 0x5a2a8a, tintK: 0.6, dark: 0.75, rim: 0xc94cff, anim: 'walk' });
     g.userData.baseY = 0; g.userData.fly = false;
@@ -301,9 +314,16 @@ export function createEnemyMesh(type) {
 
 export function createBossMesh(tier = 0) {
   const spec = BOSS_SPRITES[tier % BOSS_SPRITES.length];
-  const g = makeSpriteObject(spec.rows(), spec.map, spec.h || 4.4, { glow: 0.3, toon: true, dark: 0.66 });
+  const MAKERS = [
+    () => createSkeletonKing(),
+    () => createDarkDemon({ color: 0x5a1810, glow: 0xff6a1a }),
+    () => createDarkTroll(),
+    () => createDarkWisp({ color: 0xffe36e, dark: 0x2a0a4a }),
+    () => createDarkGolem({ color: 0x2a1a14, glow: 0xff7a1a, spikes: true }),
+  ];
+  const g = fitHeight(MAKERS[tier % 5](), spec.h || 4.4);
   const color = [0x8f7bff, 0xff6a3d, 0x5fc8ff, 0xffe36e, 0x9bd45e][tier % 5];
-  const glow = glowSprite(color, 7.5); glow.position.y = (spec.h || 4.4) * 0.5; g.add(glow);
+  const glow = glowSprite(color, 4.5); glow.material.opacity = 0.4; glow.position.y = (spec.h || 4.4) * 0.5; g.add(glow);
   const light = new THREE.PointLight(color, 12, 18, 2); light.position.y = (spec.h || 4.4) * 0.6; g.add(light);
   g.userData = { ...g.userData, halo: glow, glow, light, pixel: true, fly: !!spec.fly };
   return g;
@@ -315,12 +335,19 @@ export function createDeepBossMesh(key) {
     dreadMarshal: ['qknight', { tint: 0x3a2050, tintK: 0.55, dark: 0.7, rim: 0xc94cff }],
     underdeepLord: ['wizard', { tint: 0x5a1020, tintK: 0.55, dark: 0.7, rim: 0xff3a3a }],
   };
+  const DEEP_MAKERS = {
+    voidTyrant: () => createDarkDemon({ color: 0x2a1036, glow: 0xc94cff, wing: 0x2a0a3a, eye: 0xff7ad9 }),
+    underdeepGatekeeper: () => createDarkGolem({ color: 0x1c1422, glow: 0xff3a6a, spikes: true }),
+    underdeepCore: () => createDarkDragon({ color: 0x24102c, glow: 0xff3a6a }),
+    underdeepOrigin: () => createDarkDemon({ color: 0x4a1418, glow: 0xffd84a, wing: 0x3a0a10, eye: 0xff3a3a, crown: 0xffd84a }),
+  };
   const mb = MODEL_BOSS[key];
   const g = mb && hasModel(mb[0])
     ? makeModel(mb[0], { height: spec.h || 4.6, anim: 'walk', ...mb[1] })
-    : makeSpriteObject(spec.rows(), spec.map, spec.h || 4.6, { glow: 0.3, toon: true, dark: 0.62 });
+    : DEEP_MAKERS[key] ? fitHeight(DEEP_MAKERS[key](), spec.h || 4.6)
+      : makeSpriteObject(spec.rows(), spec.map, spec.h || 4.6, { glow: 0.3, toon: true, dark: 0.62 });
   const color = DEEP_BOSS_COLORS[key] || 0xc94cff;
-  const glow = glowSprite(color, 8); glow.position.y = (spec.h || 4.6) * 0.5; g.add(glow);
+  const glow = glowSprite(color, 4.8); glow.material.opacity = 0.4; glow.position.y = (spec.h || 4.6) * 0.5; g.add(glow);
   const light = new THREE.PointLight(color, 13, 20, 2); light.position.y = (spec.h || 4.6) * 0.6; g.add(light);
   const halo = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.07, 6, 26), basic(color, { transparent: true, opacity: 0.6 }));
   halo.rotation.x = Math.PI / 2; halo.position.y = (spec.h || 4.6) * 0.75; g.add(halo);

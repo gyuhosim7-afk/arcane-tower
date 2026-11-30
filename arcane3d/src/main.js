@@ -1293,6 +1293,8 @@ function updateBoss(dt) {
   }
   // bobbing + halo
   if (b.g.userData.halo) b.g.userData.halo.rotation.z += dt * 0.6;
+  b.g.userData.walkAnim?.(b.t);
+  b.g.userData.play?.('walk');
   b.g.userData.glow.material.opacity = 0.55 + Math.sin(b.t * 3) * 0.12;
   if (b.enraged) b.g.userData.light.intensity = 14 + Math.sin(b.t * 9) * 5;
   // 지하 레이드 보스는 중간중간 부하를 부른다
@@ -2103,6 +2105,7 @@ function updateEnemies(dt) {
     } else if (e.type === 'wraith') {
       g.position.y = 0.35 + Math.sin(e.walk * 1.1) * 0.2;
       g.rotation.z = Math.sin(e.walk * 0.8) * 0.06;
+      g.userData.walkAnim?.(e.walk);
     } else {
       g.position.y = 0;
       g.rotation.z = g.userData.walkAnim ? 0 : Math.sin(e.walk * 3.4) * 0.04;
@@ -3886,7 +3889,7 @@ requestAnimationFrame(loop);
 window.__closeModal = closeModal;
 
 // test hooks (only reachable from this page's own console/automation)
-window.__arcane = { S, enemies };
+window.__arcane = { S, enemies, spawnDeepBoss: k => spawnDeepBoss(k), spawnEnemy: (t, x, z) => spawnEnemy(t, x, z, false) };
 
 // ---- 자동 업데이트: 새 버전 배포 감지 시 안전할 때(타이틀/마을/사망) 새로고침 ----
 (function autoUpdate3D(){
