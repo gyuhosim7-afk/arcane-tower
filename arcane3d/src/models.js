@@ -13,6 +13,8 @@ export const MODEL_FILES = {
   // Quaternius Bestiary - Dungeon Monsters Kit (무료판: 임프·퍼글린) + Universal Animation Library 동작
   beImp: 'BE_Imp.glb', bePuglin: 'BE_Puglin.glb', ual: 'UAL_clips.glb',
   kkClips: 'KK_clips.glb', // KayKit 캐릭터들이 같이 쓰는 동작
+  // 흑룡 (BGE Dragon 2.0 by 3DHaupt, Free3D 무료 공개)
+  bdDragon: 'BD_Dragon.glb',
   // Quaternius Ultimate Monsters (CC0) — KayKit와 같은 귀여운 몬스터
   umImp: 'UM_Flying_Demon.glb',
   umGolem: 'UM_Flying_Goleling_Evolved.glb',
@@ -140,8 +142,8 @@ function flashHandle(mats) {
 
 // 애니메이션 이름 → KayKit 이름
 const ANIM = {
-  idle: ['Idle', 'Flying_Idle', 'Idle_Loop'], walk: ['Walking_A', 'Walk', 'Fast_Flying', 'Flying_Idle', 'Walk_Loop'],
-  run: ['Running_A', 'Run', 'Fast_Flying', 'Walk', 'Jog_Fwd_Loop'],
+  idle: ['Idle', 'Flying_Idle', 'Idle_Loop', 'Idel_New'], walk: ['Walking_A', 'Walk', 'Fast_Flying', 'Flying_Idle', 'Walk_Loop', 'Walk_New'], fly: ['Fly_New', 'Fast_Flying'],
+  run: ['Running_A', 'Run', 'Fast_Flying', 'Walk', 'Jog_Fwd_Loop', 'Run_New'],
   attack: ['1H_Melee_Attack_Chop', 'SwordSlash', 'Bite_Front', 'Punch', 'Headbutt', 'Sword_Attack', 'Punch_Jab'],
   hit: ['Hit_A', 'RecieveHit', 'HitRecieve', 'HitReact', 'Hit_Chest'], death: ['Death_A', 'Death', 'Death01'],
   cast: ['Spellcast_Shoot', 'Shoot_OneHanded', 'Punch', 'Spell_Simple_Shoot'],
