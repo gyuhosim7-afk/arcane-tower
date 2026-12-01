@@ -230,6 +230,7 @@ export function makeModel(key, opts = {}) {
   };
   play(opts.anim || 'idle');
   root.userData.mixer = mixer;
+  root.userData.mixerRoot = inner;
   root.userData.play = play;
   root.userData.tickLock = (dt) => { if (lock > 0) lock -= dt; };
   root.userData.model = true;
@@ -241,14 +242,32 @@ export function makeModel(key, opts = {}) {
     const sh = new THREE.Mesh(new THREE.CircleGeometry((opts.height ?? 2) * 0.24, 20),
       new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false }));
     sh.rotation.x = -Math.PI / 2; sh.position.y = 0.02;
+    root.userData.groundShadow = sh;
     root.add(sh);
   }
   return root;
 }
 
+export function releaseModel(root) {
+  if (!root?.userData?.model || root.userData.modelReleased) return;
+  root.userData.modelReleased = true;
+  LIVE.delete(root);
+  const mixer = root.userData.mixer;
+  if (mixer) {
+    mixer.stopAllAction();
+    if (root.userData.mixerRoot) mixer.uncacheRoot(root.userData.mixerRoot);
+  }
+  for (const material of root.userData.grimMats || []) material.dispose();
+  const shadow = root.userData.groundShadow;
+  if (shadow) {
+    shadow.geometry?.dispose();
+    shadow.material?.dispose();
+  }
+}
+
 export function updateModelAnims(dt) {
   for (const r of LIVE) {
-    if (!r.parent) continue;
+    if (!r.parent) { releaseModel(r); continue; }
     let vis = r.visible;
     for (let p = r.parent; vis && p; p = p.parent) if (!p.visible) vis = false;
     if (!vis) continue;

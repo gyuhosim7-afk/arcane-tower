@@ -16,6 +16,8 @@ const TEST_LOW = new URLSearchParams(location.search).has('low');
 // nearest-neighbour sampling.  Virtual width is high enough that the original
 // 12~26px sprites keep their detail on screen.
 export const PIXEL_W = 960;
+// Keep tall screens near the intended 960x540 pixel-art render budget.
+const MAX_PIXEL_AREA = PIXEL_W * 540;
 let pixelScale = 1;
 export function getPixelScale() { return pixelScale; }
 
@@ -23,7 +25,7 @@ export function makeRenderer(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(1);
   renderer.shadowMap.enabled = !IS_MOBILE && !TEST_LOW;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.25;
   canvas.style.imageRendering = 'pixelated';
@@ -32,10 +34,14 @@ export function makeRenderer(canvas) {
 
 // keep roughly 540 virtual rows like a chunky 2x-scaled pixel game
 export function resizePixelCanvas(renderer, w, h) {
-  const vh = Math.max(300, Math.round(PIXEL_W * (h / Math.max(1, w))));
-  renderer.setSize(PIXEL_W, vh, false);
-  pixelScale = vh / 540;
-  return { w: PIXEL_W, h: vh };
+  const baseW = PIXEL_W;
+  const baseH = Math.max(300, Math.round(PIXEL_W * (h / Math.max(1, w))));
+  const scale = Math.min(1, Math.sqrt(MAX_PIXEL_AREA / (baseW * baseH)));
+  const renderW = Math.max(1, Math.floor(baseW * scale));
+  const renderH = Math.max(1, Math.floor(baseH * scale));
+  renderer.setSize(renderW, renderH, false);
+  pixelScale = renderH / 540;
+  return { w: renderW, h: renderH };
 }
 
 // texture filtering: nearest keeps the dot edges crisp at any internal scale
@@ -212,9 +218,11 @@ const matCache = new Map();
 export function mat(color, opts = {}) {
   const key = color + JSON.stringify(opts);
   if (!matCache.has(key)) {
-    matCache.set(key, new THREE.MeshStandardMaterial({
+    const material = new THREE.MeshStandardMaterial({
       color, roughness: 0.78, metalness: 0.06, flatShading: true, ...opts,
-    }));
+    });
+    material.userData.shared = true;
+    matCache.set(key, material);
   }
   return matCache.get(key);
 }
@@ -933,7 +941,7 @@ export class ImpactFX {
 // ---------- particle pool (one instanced mesh) ----------
 export class Particles {
   constructor(scene, max = IS_MOBILE ? 260 : 520) {
-    this.max = max; this.i = 0; this.alive = 0;
+    this.max = max; this.i = 0; this.alive = 0; this.colorsDirty = false;
     // 각진 입체 대신 카메라를 향하는 부드러운 발광 쿼드 — 연기·불티처럼 보인다
     const geo = new THREE.PlaneGeometry(1, 1);
     const m = new THREE.MeshBasicMaterial({
@@ -958,13 +966,17 @@ export class Particles {
   spawn(pos, color, count = 8, opt = {}) {
     const { speed = 4, up = 2.5, life = 0.55, size = 1, gravity = 7, spread = 1, dir = null } = opt;
     for (let n = 0; n < count; n++) {
-      const d = this.data[this.i];
+      const i = this.i;
+      const d = this.data[i];
       this.i = (this.i + 1) % this.max;
+      if (d.life <= 0) this.alive++;
       d.p.copy(pos);
       d.v.set((Math.random() - 0.5) * 2, Math.random(), (Math.random() - 0.5) * 2).normalize().multiplyScalar(speed * (0.35 + Math.random()));
       if (dir) d.v.addScaledVector(dir, speed * 0.55 * spread);
       d.v.y += up * (0.4 + Math.random() * 0.8);
       d.color.set(color);
+      this.mesh.setColorAt(i, d.color);
+      this.colorsDirty = true;
       d.max = d.life = life * (0.65 + Math.random() * 0.7);
       d.size = size * (0.5 + Math.random());
       d.gravity = gravity; d.spin = Math.random() * 8;
@@ -972,12 +984,17 @@ export class Particles {
     }
   }
   update(dt, camera) {
+    if (this.alive === 0) return;
     const dmy = this.dummy;
+    let matrixDirty = false;
     for (let i = 0; i < this.max; i++) {
       const d = this.data[i];
       if (d.life <= 0) continue;
       d.life -= dt;
-      if (d.life <= 0) { dmy.position.set(0, -999, 0); dmy.scale.setScalar(0); dmy.updateMatrix(); this.mesh.setMatrixAt(i, dmy.matrix); continue; }
+      if (d.life <= 0) {
+        dmy.position.set(0, -999, 0); dmy.scale.setScalar(0); dmy.updateMatrix(); this.mesh.setMatrixAt(i, dmy.matrix);
+        this.alive--; matrixDirty = true; continue;
+      }
       d.v.y -= d.gravity * dt;
       d.v.multiplyScalar(1 - dt * 1.6);
       d.p.addScaledVector(d.v, dt);
@@ -990,10 +1007,13 @@ export class Particles {
       dmy.scale.setScalar(Math.max(0.001, 0.28 * d.size * (0.4 + k * 0.9)));
       dmy.updateMatrix();
       this.mesh.setMatrixAt(i, dmy.matrix);
-      this.mesh.setColorAt(i, d.color);
+      matrixDirty = true;
     }
-    this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    if (matrixDirty) this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.colorsDirty && this.mesh.instanceColor) {
+      this.mesh.instanceColor.needsUpdate = true;
+      this.colorsDirty = false;
+    }
   }
   burst(pos, color, count, opt) {
     this.spawn(pos, color, count, opt);
@@ -1066,7 +1086,8 @@ export function createProjMesh(color, big = false) {
   const trailGeo = new THREE.ConeGeometry(big ? 0.2 : 0.13, big ? 1.6 : 1.1, 5, 1, true);
   const trail = new THREE.Mesh(trailGeo, basic(color, { transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
   trail.rotation.x = Math.PI / 2; trail.position.z = -0.6; g.add(trail);
-  const light = new THREE.PointLight(color, 3, 5, 2); g.add(light);
+  const light = IS_MOBILE ? null : new THREE.PointLight(color, 3, 5, 2);
+  if (light) g.add(light);
   g.userData = { core, glow, trail, light };
   return g;
 }
@@ -1097,7 +1118,8 @@ export function createPickupMesh(kind, color) {
 export function disposeObject(obj) {
   obj.traverse(o => {
     if (o.geometry) o.geometry.dispose();
-    if (o.material && !o.material.userData?.shared) o.material.dispose?.();
+    const materials = Array.isArray(o.material) ? o.material : [o.material];
+    for (const material of materials) if (material && !material.userData?.shared) material.dispose?.();
   });
 }
 export function updateModels(dt) { toonUpdate(dt); updateModelAnims(dt); }

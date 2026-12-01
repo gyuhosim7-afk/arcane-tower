@@ -30,9 +30,10 @@ import {
 } from './spells.js';
 import {
   IS_MOBILE, makeRenderer, createPlayer, createEnemyMesh, updateModels, heroAnim, createBossMesh, createDeepBossMesh, buildRoom, getRoom,
-  animateRoom, Particles, Telegraphs, ImpactFX, createProjMesh, createPickupMesh, glowSprite, basic, mat,
+  animateRoom, Particles, Telegraphs, ImpactFX, createProjMesh, createPickupMesh, disposeObject, glowSprite, basic, mat,
   resizePixelCanvas, faceCamera, tintHero, ROOM_OBSTACLES, skyGradient,
 } from './art.js';
+import { releaseModel } from './models.js';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -116,7 +117,7 @@ const fpHand = new THREE.Group();
   camera.add(fpHand);
   scene.add(camera);
 }
-const particles = new Particles(scene, 1600);
+const particles = new Particles(scene);
 const tele = new Telegraphs(scene);
 const impacts = new ImpactFX(scene, 26);
 
@@ -564,7 +565,7 @@ function enemyInPool(type) {
     scene.add(extra.g); enemyPool.push(extra); slot = extra;
   }
   if (slot.type !== type) {
-    if (slot.g) scene.remove(slot.g);
+    if (slot.g) { scene.remove(slot.g); releaseModel(slot.g); }
     slot.g = createEnemyMesh(type); slot.type = type; scene.add(slot.g);
   }
   return slot;
@@ -687,7 +688,7 @@ function dropGear(pos) {
   const item = makeItem(S.floor, rarity, slot);
   p.live = true; p.kind = 'gear'; p.value = 0; p.item = item; p.t = 0;
   p.vel.set((Math.random() - 0.5) * 2.4, 4.5, (Math.random() - 0.5) * 2.4);
-  scene.remove(p.g);
+  scene.remove(p.g); disposeObject(p.g);
   p.g = createPickupMesh('gear', new THREE.Color(RARITY[rarity].c).getHex());
   scene.add(p.g);
   p.g.position.set(pos.x, 0.9, pos.z);
@@ -702,9 +703,9 @@ function dropPickup(kind, pos, value) {
   p.live = true; p.kind = kind; p.value = value; p.item = null; p.t = 0;
   p.vel.set((Math.random() - 0.5) * 3, 4 + Math.random() * 2, (Math.random() - 0.5) * 3);
   if (kind === 'hp') {
-    scene.remove(p.g); p.g = createPickupMesh('hp', 0xff6a84); scene.add(p.g);
+    scene.remove(p.g); disposeObject(p.g); p.g = createPickupMesh('hp', 0xff6a84); scene.add(p.g);
   } else if (kind === 'gold') {
-    scene.remove(p.g); p.g = createPickupMesh('gold', 0xffcf6e); scene.add(p.g);
+    scene.remove(p.g); disposeObject(p.g); p.g = createPickupMesh('gold', 0xffcf6e); scene.add(p.g);
   }
   p.g.position.set(pos.x + (Math.random() - 0.5), 0.7, pos.z + (Math.random() - 0.5));
   p.g.visible = true;
@@ -902,7 +903,7 @@ function fireProjectile(origin, dir, opt) {
   p.g.userData.core.material.color.setHex(opt.color);
   p.g.userData.glow.material.color.setHex(opt.color);
   p.g.userData.trail.material.color.setHex(opt.color);
-  p.g.userData.light.color.setHex(opt.color);
+  p.g.userData.light?.color.setHex(opt.color);
   p.g.scale.setScalar(opt.big ? 1.6 : 1);
   p.dmg = opt.dmg; p.dir = dir.clone().normalize(); p.speed = opt.speed;
   p.color = opt.color; p.pierce = opt.pierce || 0; p.hitSet = new Set();
@@ -1175,7 +1176,7 @@ function killBoss(b) {
       const it = makeItem(S.floor, rarity, rollSlot());
       p.live = true; p.kind = 'gear'; p.item = it; p.t = 0; p.value = 0;
       p.vel.set((Math.random() - 0.5) * 3, 5, (Math.random() - 0.5) * 3);
-      scene.remove(p.g);
+      scene.remove(p.g); disposeObject(p.g);
       p.g = createPickupMesh('gear', new THREE.Color(RARITY[rarity].c).getHex());
       scene.add(p.g);
       p.g.position.set(bx + (i - 1) * 1.4, 1, bz);
@@ -1183,7 +1184,7 @@ function killBoss(b) {
     }, 300 + i * 180);
   }
   $('boss').classList.remove('show');
-  scene.remove(b.g);
+  scene.remove(b.g); releaseModel(b.g);
   S.boss = null;
   S.killGoal = 1; S.kills = 1;
   roomPortal.visible = true;
@@ -1203,7 +1204,7 @@ function killDeepBoss(b) {
   if (def) gainXp(Math.round(def.xp * (b.raid ? 1 : 0.5)));
   const bx = b.g.position.x, bz = b.g.position.z;
   $('boss').classList.remove('show');
-  scene.remove(b.g);
+  scene.remove(b.g); releaseModel(b.g);
   S.boss = null;
   if (S.deepWave) {
     S.deepWave.bossSp = true;
@@ -1223,7 +1224,7 @@ function spawnMini(pos, dir, speed, dmg, color) {
   m.g.userData.core.material.color.setHex(color);
   m.g.userData.glow.material.color.setHex(color);
   m.g.userData.trail.material.color.setHex(color);
-  m.g.userData.light.color.setHex(color);
+  m.g.userData.light?.color.setHex(color);
   m.dir = dir.clone().normalize();
   m.speed = speed;
 }
@@ -1436,7 +1437,7 @@ function clearFloorEntities() {
   for (const m of minis) { m.live = false; m.g.visible = false; }
   for (const s of spikes) { scene.remove(s.g); }
   spikes.length = 0;
-  if (S.boss) { scene.remove(S.boss.g); S.boss = null; }
+  if (S.boss) { scene.remove(S.boss.g); releaseModel(S.boss.g); S.boss = null; }
   $('boss').classList.remove('show');
   $('bossCast').style.width = '0%';
   tele.pool.forEach(t => { t.active = false; t.g.visible = false; });
@@ -1718,7 +1719,7 @@ function clearDeepRoom() {
       const it = makeItem(60 + room * 2, rarity, rollSlot());
       p.live = true; p.kind = 'gear'; p.item = it; p.t = 0; p.value = 0;
       p.vel.set((Math.random() - 0.5) * 2, 4.5, (Math.random() - 0.5) * 2);
-      scene.remove(p.g);
+      scene.remove(p.g); disposeObject(p.g);
       p.g = createPickupMesh('gear', new THREE.Color(RARITY[rarity].c).getHex());
       scene.add(p.g);
       p.g.position.set((i - 0.5) * 2.4, 1, -4.6);
@@ -3758,6 +3759,7 @@ if (params.has('fps')) {
 
 function loop(now) {
   requestAnimationFrame(loop);
+  fpsFrames++;
   const raw = (now - last) / 1000;
   last = now;
   // fixed 60Hz logic steps so slow render devices still play at the right speed
@@ -3779,7 +3781,6 @@ function loop(now) {
     }
   }
   if (steps === 5) acc = 0;
-  if (S.mode === 'paused') { renderer.render(scene, camera); }
   const T = now / 1000;
   $('danger').style.boxShadow = S.mode === 'playing' && S.hp / S.maxHp < 0.3 && S.hp > 0
     ? `inset 0 0 ${70 + Math.sin(T * 5) * 30}px rgba(255,30,50,${0.35 - S.hp / S.maxHp * 0.4})` : 'inset 0 0 0 rgba(0,0,0,0)';
@@ -3795,7 +3796,7 @@ function loop(now) {
   if (now - fpsT > 1000) {
     const fps = Math.round(fpsFrames * 1000 / (now - fpsT));
     const el = document.getElementById('fps');
-    if (el) el.textContent = fps + ' FPS · ' + enemies.length + ' 적 · ' + S.mode;
+    if (el) el.textContent = `${fps} FPS · ${renderer.info.render.calls} calls · ${renderer.info.render.triangles} tris · ${enemies.length} 적 · ${canvas.width}×${canvas.height}`;
     fpsFrames = 0; fpsT = now;
   }
 }
@@ -4671,5 +4672,3 @@ if (params.has('selftest')) {
     document.title = fails ? 'SELFTEST FAIL' : 'SELFTEST PASS';
   })();
 }
-
-
